@@ -45,8 +45,8 @@ export default function Notification({ notification }: { notification: Activity 
             {notification.type === "follow"
               ? "started following you"
               : notification.type === "like"
-              ? "liked your post"
-              : `commented: "${notification.comment}"`}
+              ? `liked your ${notification.shortVideoId ? "video" : "post"}`
+              : notification.comment ? `commented: "${notification.comment}"` : "left a comment"}
           </Text>
           <Text style={styles.timeAgo}>
             {formatDistanceToNow(notification._creationTime, { addSuffix: true })}
@@ -63,6 +63,15 @@ export default function Notification({ notification }: { notification: Activity 
               contentFit="cover"
               transition={200}
             />
+          </TouchableOpacity>
+        </Link>
+      )}
+      {notification.video && (
+        <Link href={{ pathname: "/video/[id]", params: {
+          id: notification.video._id, ...(notification.type === "comment" ? { comments: "1" } : {}),
+        } }} asChild>
+          <TouchableOpacity accessibilityLabel="Open video">
+            <Image source={notification.video.thumbnailUrl} style={styles.postImage} contentFit="cover" />
           </TouchableOpacity>
         </Link>
       )}

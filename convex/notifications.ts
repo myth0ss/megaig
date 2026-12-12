@@ -13,17 +13,15 @@ export const getNotifications = query({
 
     const notificationsWithInfo = await Promise.all(
       notifications.map(async (notification) => {
-        const sender = (await ctx.db.get(notification.senderId))!;
-        let post = null;
-        let comment = null;
-
-        if (notification.postId) {
-          post = await ctx.db.get(notification.postId);
-        }
-
-        if (notification.type === "comment" && notification.commentId) {
-          comment = await ctx.db.get(notification.commentId);
-        }
+        const [sender, post, video, comment] = await Promise.all([
+          ctx.db.get(notification.senderId),
+          notification.postId ? ctx.db.get(notification.postId) : null,
+          notification.shortVideoId ? ctx.db.get(notification.shortVideoId) : null,
+          notification.shortVideoCommentId ? ctx.db.get(notification.shortVideoCommentId) :
+            notification.commentId ? ctx.db.get(notification.commentId) : null,
+        ]);
+        if (!sender) return null;
+        if (post?.moderationHidden || video?.moderationHidden) return null;
 
         return {
           ...notification,
@@ -33,12 +31,13 @@ export const getNotifications = query({
             image: sender.image,
           },
           post,
+          video: video ? { _id: video._id, thumbnailUrl: video.thumbnailUrl } : null,
           comment: comment?.content,
         };
       })
     );
 
-    return notificationsWithInfo;
+    return notificationsWithInfo.filter((notification) => notification !== null);
   },
 });
 

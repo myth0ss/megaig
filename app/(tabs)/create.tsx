@@ -1,7 +1,6 @@
 
 import { COLORS } from "@/constants/theme";
 import { styles } from "@/styles/create.styles";
-import { useUser } from "@clerk/clerk-expo";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
@@ -23,13 +22,14 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
 
-import { useMutation } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 
 export default function CreateScreen() {
   const router = useRouter();
-  const { user } = useUser();
+  const { isAuthenticated } = useConvexAuth();
+  const profile = useQuery(api.users.myProfile, isAuthenticated ? {} : "skip");
   const { width } = useWindowDimensions();
   const wide = Platform.OS === "web" && width >= 900;
 
@@ -321,12 +321,12 @@ export default function CreateScreen() {
             <View style={[styles.inputSection, wide && styles.wideInputSection]}>
               <View style={styles.captionContainer}>
                 <Image
-                  source={user?.imageUrl}
+                  source={profile?.image}
                   style={styles.userAvatar}
                   contentFit="cover"
                   transition={200}
                 />
-                <Text style={styles.authorName}>{user?.username || user?.fullName || "You"}</Text>
+                <Text style={styles.authorName}>{profile?.username || profile?.fullname || "You"}</Text>
               </View>
               <TextInput
                 style={[styles.captionInput, wide && styles.wideCaptionInput]}

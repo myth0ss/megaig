@@ -1,11 +1,15 @@
 import { COLORS } from "@/constants/theme";
+import { videoReturnPath } from "@/constants/video-route";
 import { styles } from "@/styles/auth.styles";
 import { useSignIn, useSSO } from "@clerk/clerk-expo";
 import { Ionicons } from "@expo/vector-icons";
+import { useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { View, Text, Image, Platform, TouchableOpacity } from "react-native";
 
 export default function Login() {
+  const { returnTo } = useLocalSearchParams<{ returnTo?: string }>();
+  const target = videoReturnPath(returnTo);
   const { startSSOFlow } = useSSO();
   const { signIn, isLoaded } = useSignIn();
   const signingIn = useRef(false);
@@ -23,8 +27,8 @@ export default function Login() {
       if (Platform.OS === "web") {
         await signIn.authenticateWithRedirect({
           strategy: "oauth_google",
-          redirectUrl: "/sso-callback",
-          redirectUrlComplete: "/",
+          redirectUrl: target ? `/sso-callback?returnTo=${encodeURIComponent(target)}` : "/sso-callback",
+          redirectUrlComplete: target ?? "/",
         });
         redirecting = true;
         return;

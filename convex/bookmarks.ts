@@ -18,6 +18,8 @@ export const toggleBookmark = mutation({
       await ctx.db.delete(existing._id);
       return false;
     } else {
+      const post = await ctx.db.get(args.postId);
+      if (!post || post.moderationHidden) throw new Error("Post not found");
       await ctx.db.insert("bookmarks", { userId: currentUser._id, postId: args.postId });
       return true;
     }
@@ -38,7 +40,7 @@ export const getBookmarkedPosts = query({
     const bookmarksWithInfo = await Promise.all(
       bookmarks.map(async (bookmark) => {
         const post = await ctx.db.get(bookmark.postId);
-        return post;
+        return post && !post.moderationHidden ? post : null;
       })
     );
     return bookmarksWithInfo;

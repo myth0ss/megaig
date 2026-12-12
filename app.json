@@ -26,7 +26,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "Allow $(PRODUCT_NAME) to record voice messages.",
+          "microphonePermission": "Allow MegaIG to use your microphone for voice messages and video calls.",
           "enableBackgroundPlayback": false
         }
       ],
@@ -37,6 +37,14 @@
           "imageWidth": 200,
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
+        }
+      ],
+      "expo-video",
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "Allow MegaIG to use your camera for video calls.",
+          "microphonePermission": "Allow MegaIG to use your microphone for video calls."
         }
       ]
     ],

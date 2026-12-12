@@ -73,7 +73,7 @@ export default function Feed() {
           <View style={styles.feedColumn}>
             <View style={styles.header}>
               <Text accessibilityRole="header" style={styles.brand}>MegaIG</Text>
-              <Link href="/(tabs)/bookmarks" asChild>
+              <Link href="/bookmarks" asChild>
                 <Pressable accessibilityLabel="Saved posts" style={styles.iconButton}>
                   <Ionicons name="bookmark-outline" size={23} color={COLORS.white} />
                 </Pressable>

@@ -12,6 +12,8 @@ import { Alert, Platform, Pressable, Text, View } from "react-native";
 import ProfilePostModal from "./ProfilePostModal";
 import PostCarousel from "./PostCarousel";
 import EditCaptionModal from "./EditCaptionModal";
+import ShareContentButton from "./ShareContentButton";
+import ReportContentButton from "./ReportContentButton";
 
 type PostCard = NonNullable<FunctionReturnType<typeof api.posts.getPost>>;
 
@@ -59,7 +61,7 @@ export default function Post({ post }: { post: PostCard }) {
             <Text style={styles.postUsername}>@{post.author.username}</Text>
           </Pressable>
         </Link>
-        {post.isOwner && (
+        {post.isOwner ? (
           <View style={{ flexDirection: "row", gap: 16 }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Edit caption" hitSlop={10} onPress={() => setShowEdit(true)}>
               <Ionicons name="pencil-outline" size={20} color={COLORS.grey} />
@@ -68,7 +70,7 @@ export default function Post({ post }: { post: PostCard }) {
               <Ionicons name="trash-outline" size={20} color={COLORS.grey} />
             </Pressable>
           </View>
-        )}
+        ) : <ReportContentButton target={{ kind: "post", id: post._id }} />}
       </View>
       <PostCarousel images={post.imageUrls ?? [post.imageUrl]} style={styles.postImage} contentFit="cover" />
       <View style={styles.postActions}>
@@ -79,6 +81,7 @@ export default function Post({ post }: { post: PostCard }) {
           <Pressable accessibilityRole="button" accessibilityLabel="Open post and comments" style={styles.iconButton} onPress={() => setShowPostDetails(true)}>
             <Ionicons name="chatbubble-outline" size={22} color={COLORS.white} />
           </Pressable>
+          <ShareContentButton target={{ kind: "post", id: post._id }} />
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={post.isBookmarked ? "Remove saved post" : "Save post"} style={styles.iconButton} onPress={() => runAction(() => toggleBookmark({ postId: post._id }))}>
           <Ionicons name={post.isBookmarked ? "bookmark" : "bookmark-outline"} size={22} color={COLORS.white} />

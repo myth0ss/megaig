@@ -4,6 +4,7 @@ import { DIRECT_MESSAGE_MAX_LENGTH, directMediaType } from "../constants/message
 import { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, mutation, MutationCtx, query, QueryCtx } from "./_generated/server";
 import { getAuthenticatedUser } from "./users";
+import { callOutcomeLabels } from "./videoCallTypes";
 
 function pair(a: Id<"users">, b: Id<"users">) {
   return a < b ? { firstUserId: a, secondUserId: b } : { firstUserId: b, secondUserId: a };
@@ -90,9 +91,33 @@ export const messages = query({
       .paginate(paginationOpts);
     return {
       ...page,
-      page: page.page.map(({ _id, _creationTime, senderId, body, attachment }) => ({
-        _id, _creationTime, body, mine: senderId === viewer._id,
-        attachment: attachment ? { kind: attachment.kind, contentType: attachment.contentType } : null,
+    page: await Promise.all(page.page.map(async ({ _id, _creationTime, senderId, body, attachment, sharedPostId, sharedVideoId, callOutcome }) => {
+        const [post, video] = await Promise.all([
+          sharedPostId ? ctx.db.get(sharedPostId) : null,
+          sharedVideoId ? ctx.db.get(sharedVideoId) : null,
+        ]);
+        const authorId = post?.userId ?? video?.userId;
+        const author = authorId ? await ctx.db.get(authorId) : null;
+        return {
+        _id, _creationTime, body, callOutcome, mine: senderId === viewer._id,
+          attachment: attachment ? { kind: attachment.kind, contentType: attachment.contentType } : null,
+          sharedPost: sharedPostId ? {
+            id: sharedPostId,
+            preview: post && !post.moderationHidden && author ? {
+              imageUrl: post.imageUrls?.[0] ?? post.imageUrl,
+              caption: post.caption?.slice(0, 160) ?? "",
+              username: author.username,
+            } : null,
+          } : null,
+          sharedVideo: sharedVideoId ? {
+            id: sharedVideoId,
+            preview: video && !video.moderationHidden && author ? {
+              imageUrl: video.thumbnailUrl,
+              caption: video.caption.slice(0, 160),
+              username: author.username,
+            } : null,
+          } : null,
+        };
       })),
     };
   },
@@ -103,7 +128,21 @@ export const send = mutation({
   handler: async (ctx, { recipientId, body, requestId }) => {
     const text = body.trim();
     if (!text || text.length > DIRECT_MESSAGE_MAX_LENGTH) throw new ConvexError("Invalid message length.");
-    return (await writeMessage(ctx, recipientId, requestId, text)).id;
+    return (await writeMessage(ctx, recipientId, requestId, { body: text })).id;
+  },
+});
+
+export const sharePost = mutation({
+  args: { recipientId: v.id("users"), postId: v.id("posts"), requestId: v.string() },
+  handler: async (ctx, { recipientId, postId, requestId }) => {
+    return (await writeMessage(ctx, recipientId, requestId, { body: "", sharedPostId: postId })).id;
+  },
+});
+
+export const shareVideo = mutation({
+  args: { recipientId: v.id("users"), videoId: v.id("shortVideos"), requestId: v.string() },
+  handler: async (ctx, { recipientId, videoId, requestId }) => {
+    return (await writeMessage(ctx, recipientId, requestId, { body: "", sharedVideoId: videoId })).id;
   },
 });
 
@@ -113,7 +152,10 @@ export const sendAttachment = internalMutation({
     const recipient = ctx.db.normalizeId("users", recipientId);
     const media = directMediaType(contentType);
     if (!recipient || !media) throw new ConvexError("Invalid attachment.");
-    return writeMessage(ctx, recipient, requestId, "", { kind: media.kind, storageId, contentType });
+    return writeMessage(ctx, recipient, requestId, {
+      body: "",
+      attachment: { kind: media.kind, storageId, contentType },
+    });
   },
 });
 
@@ -132,11 +174,11 @@ async function writeMessage(
   ctx: MutationCtx,
   recipientId: Id<"users">,
   requestId: string,
-  text: string,
-  attachment?: Doc<"directMessages">["attachment"],
+  content: Pick<Doc<"directMessages">, "body" | "attachment" | "sharedPostId" | "sharedVideoId">,
 ) {
+  const { body, attachment, sharedPostId, sharedVideoId } = content;
   const sender = await getAuthenticatedUser(ctx);
-  if (!requestId || requestId.length > 64) throw new ConvexError("Invalid message request.");
+  if (!requestId || requestId.length > 64 || requestId.startsWith("call:")) throw new ConvexError("Invalid message request.");
   if (sender._id === recipientId || !(await ctx.db.get(recipientId))) {
     throw new ConvexError("Recipient not available.");
   }
@@ -147,24 +189,29 @@ async function writeMessage(
   ).unique();
   const thread = await findThread(ctx, fields);
   if (existingMessage) {
-    if (existingMessage.threadId !== thread?._id || existingMessage.body !== text ||
-        existingMessage.attachment?.contentType !== attachment?.contentType) {
+    if (existingMessage.threadId !== thread?._id || existingMessage.body !== body ||
+        existingMessage.attachment?.contentType !== attachment?.contentType || existingMessage.sharedPostId !== sharedPostId ||
+        existingMessage.sharedVideoId !== sharedVideoId) {
       throw new ConvexError("This message request was already used.");
     }
     return { id: existingMessage._id, reused: true };
   }
 
-  const lastMessage = attachment ? (attachment.kind === "image" ? "Photo" : "Voice message") : text.slice(0, 160);
+  const sharedId = sharedPostId ?? sharedVideoId;
+  if (sharedId) {
+    const target = await ctx.db.get(sharedId);
+    if (!target || target.moderationHidden) throw new ConvexError(sharedPostId ? "This post is no longer available." : "This video is no longer available.");
+  }
+
+  let lastMessage = body.slice(0, 160);
+  if (attachment) lastMessage = attachment.kind === "image" ? "Photo" : "Voice message";
+  if (sharedPostId) lastMessage = "Shared a post";
+  if (sharedVideoId) lastMessage = "Shared a video";
   const updatedAt = Date.now();
   const threadId = thread?._id ?? await ctx.db.insert("directThreads", { ...fields, lastMessage });
 
   if (thread) {
-    await ctx.db.patch(threadId, { lastMessage });
-    const entries = await ctx.db.query("directInbox").withIndex("by_thread", (q) => q.eq("threadId", threadId)).collect();
-    await Promise.all(entries.map((entry) => ctx.db.patch(entry._id, {
-      updatedAt,
-      unreadCount: entry.userId === recipientId ? (entry.unreadCount ?? 0) + 1 : (entry.unreadCount ?? 0),
-    })));
+    await updateConversation(ctx, threadId, lastMessage, updatedAt, recipientId);
   } else {
     await Promise.all([
       ctx.db.insert("directInbox", { userId: sender._id, peerId: recipientId, threadId, updatedAt, unreadCount: 0 }),
@@ -172,6 +219,23 @@ async function writeMessage(
     ]);
   }
 
-  const id = await ctx.db.insert("directMessages", { threadId, senderId: sender._id, requestId, body: text, attachment });
+  const id = await ctx.db.insert("directMessages", { threadId, senderId: sender._id, requestId, ...content });
   return { id, reused: false };
+}
+
+async function updateConversation(ctx: MutationCtx, threadId: Id<"directThreads">, lastMessage: string, updatedAt: number, unreadFor?: Id<"users">) {
+  await ctx.db.patch(threadId, { lastMessage });
+  const entries = await ctx.db.query("directInbox").withIndex("by_thread", (q) => q.eq("threadId", threadId)).collect();
+  await Promise.all(entries.map((entry) => ctx.db.patch(entry._id, {
+    updatedAt,
+    unreadCount: entry.userId === unreadFor ? (entry.unreadCount ?? 0) + 1 : (entry.unreadCount ?? 0),
+  })));
+}
+
+export async function writeCallHistory(ctx: MutationCtx, call: Doc<"videoCalls">, outcome: keyof typeof callOutcomeLabels) {
+  const { _id, threadId, callerId, calleeId } = call;
+  if (!(await ctx.db.get(threadId))) return;
+  const body = callOutcomeLabels[outcome];
+  await updateConversation(ctx, threadId, body, Date.now(), outcome === "missed" ? calleeId : undefined);
+  await ctx.db.insert("directMessages", { threadId, senderId: callerId, requestId: `call:${_id}`, body, callOutcome: outcome });
 }

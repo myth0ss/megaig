@@ -1,12 +1,14 @@
 import { Loader } from "@/components/Loader";
 import ChatComposer from "@/components/ChatComposer";
 import ChatMedia from "@/components/ChatMedia";
+import { useVideoCalls } from "@/components/calls/VideoCallsProvider";
 import { COLORS } from "@/constants/theme";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { styles } from "@/styles/messages.styles";
 import { Ionicons } from "@expo/vector-icons";
 import { useConvexAuth, useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
 import { format } from "date-fns";
 import { Image } from "expo-image";
 import { Link, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -15,7 +17,7 @@ import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, 
 
 const INBOX_PAGE = 25;
 const CHAT_PAGE = 30;
-const profileLinkStyle = StyleSheet.flatten([styles.row, { paddingHorizontal: 0, minHeight: 58 }]);
+const profileLinkStyle = StyleSheet.flatten([styles.row, { flex: 1, minWidth: 0, paddingHorizontal: 0, minHeight: 58 }]);
 
 export default function MessagesScreen() {
   const router = useRouter();
@@ -132,6 +134,24 @@ function Conversation({ peerId, onBack }: { peerId: string; onBack?: () => void 
   );
   const list = useRef<FlatList<(typeof messages.results)[number]>>(null);
   const markRead = useMutation(api.directMessages.markRead);
+  const calls = useVideoCalls();
+  const [calling, setCalling] = useState(false);
+  const [callError, setCallError] = useState("");
+  const startingCall = useRef(false);
+  const startCall = async () => {
+    if (!thread?.threadId || startingCall.current) return;
+    startingCall.current = true;
+    setCalling(true);
+    setCallError("");
+    try {
+      await calls.start(thread.threadId);
+    } catch (error) {
+      setCallError(error instanceof ConvexError && typeof error.data === "string" ? error.data : "Could not start a video call. Try again.");
+    } finally {
+      startingCall.current = false;
+      setCalling(false);
+    }
+  };
   const latestMessageId = messages.results[0]?._id;
   useFocusEffect(useCallback(() => {
     if (thread?.threadId && messages.status !== "LoadingFirstPage") {
@@ -158,7 +178,12 @@ function Conversation({ peerId, onBack }: { peerId: string; onBack?: () => void 
             </Pressable>
           </Link>
         ) : <Text style={styles.title}>Conversation</Text>}
+        {thread?.threadId && <Pressable accessibilityRole="button" accessibilityLabel="Start video call" accessibilityState={{ busy: calling }}
+          disabled={calling} style={styles.iconButton} onPress={() => void startCall()}>
+          <Ionicons name="videocam-outline" size={23} color={COLORS.primary} />
+        </Pressable>}
       </View>
+      {!!callError && <Text accessibilityRole="alert" style={callStyles.error}>{callError}</Text>}
       {thread === undefined ? <Loader /> : !thread ? (
         <View style={styles.centered}><Text style={styles.emptyText}>This account is unavailable.</Text></View>
       ) : (
@@ -174,11 +199,37 @@ function Conversation({ peerId, onBack }: { peerId: string; onBack?: () => void 
               data={messages.results}
               keyExtractor={(message) => message._id}
               keyboardShouldPersistTaps="handled"
-              renderItem={({ item }) => (
+              renderItem={({ item }) => item.callOutcome ? (
+                <View style={callStyles.event}>
+                  <Ionicons name="videocam-outline" size={16} color={item.callOutcome === "missed" ? COLORS.like : COLORS.grey} />
+                  <Text style={styles.secondary}>{item.body}</Text>
+                  <Text style={styles.stamp}>{format(item._creationTime, "MMM d, HH:mm")}</Text>
+                </View>
+              ) : (
                 <View style={[styles.message, item.mine && styles.sent]}>
-                  {item.attachment ? <ChatMedia siteUrl={thread.siteUrl} messageId={item._id} attachment={item.attachment} /> : (
-                    <Text selectable style={styles.body}>{item.body}</Text>
-                  )}
+                  {item.attachment && <ChatMedia siteUrl={thread.siteUrl} messageId={item._id} attachment={item.attachment} />}
+                  {item.sharedPost && (item.sharedPost.preview ? (
+                    <Link href={{ pathname: "/post/[id]", params: { id: item.sharedPost.id } }} asChild>
+                      <Pressable accessibilityRole="link" accessibilityLabel={`Open shared post by @${item.sharedPost.preview.username}`} style={styles.sharedPost}>
+                        <Image source={item.sharedPost.preview.imageUrl} style={styles.sharedImage} contentFit="cover" />
+                        <Text numberOfLines={1} style={styles.username}>@{item.sharedPost.preview.username}</Text>
+                        {!!item.sharedPost.preview.caption && <Text numberOfLines={2} style={styles.secondary}>{item.sharedPost.preview.caption}</Text>}
+                      </Pressable>
+                    </Link>
+                  ) : <Text style={styles.secondary}>This post is no longer available.</Text>)}
+                  {item.sharedVideo && (item.sharedVideo.preview ? (
+                    <Link href={{ pathname: "/video/[id]", params: { id: item.sharedVideo.id } }} asChild>
+                      <Pressable accessibilityRole="link" accessibilityLabel={`Watch shared video by @${item.sharedVideo.preview.username}`} style={styles.sharedPost}>
+                        <View style={styles.videoPreview}>
+                          <Image source={item.sharedVideo.preview.imageUrl} style={StyleSheet.absoluteFill} contentFit="cover" />
+                          <Ionicons name="play-circle" size={42} color={COLORS.white} />
+                        </View>
+                        <Text numberOfLines={1} style={styles.username}>@{item.sharedVideo.preview.username}</Text>
+                        {!!item.sharedVideo.preview.caption && <Text numberOfLines={2} style={styles.secondary}>{item.sharedVideo.preview.caption}</Text>}
+                      </Pressable>
+                    </Link>
+                  ) : <Text style={styles.secondary}>This video is no longer available.</Text>)}
+                  {!!item.body && <Text selectable style={styles.body}>{item.body}</Text>}
                   <Text style={styles.stamp}>{format(item._creationTime, "MMM d, HH:mm")}</Text>
                 </View>
               )}
@@ -191,6 +242,11 @@ function Conversation({ peerId, onBack }: { peerId: string; onBack?: () => void 
     </KeyboardAvoidingView>
   );
 }
+
+const callStyles = StyleSheet.create({
+  event: { alignSelf: "center", alignItems: "center", flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 7, paddingVertical: 8 },
+  error: { color: COLORS.like, paddingHorizontal: 16, paddingVertical: 7 },
+});
 
 function LoadMore({ status, onPress, label }: { status: string; onPress: () => void; label: string }) {
   if (status !== "CanLoadMore" && status !== "LoadingMore") return null;

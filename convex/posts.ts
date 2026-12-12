@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { mutation, query, QueryCtx } from "./_generated/server";
 import { getAuthenticatedUser } from "./users";
 import { Doc, Id } from "./_generated/dataModel";
+import { queueContentScan } from "./moderation";
 
 export const generateUploadUrl = mutation(async (ctx) => {
   const identity = await ctx.auth.getUserIdentity();
@@ -18,6 +19,7 @@ export const createPost = mutation({
 
   handler: async (ctx, args) => {
     const currentUser = await getAuthenticatedUser(ctx);
+    if ((args.caption?.length ?? 0) > 2200) throw new Error("Caption is too long");
 
     const storageIds = args.storageIds ?? (args.storageId ? [args.storageId] : []);
     if (storageIds.length < 1 || storageIds.length > 10) throw new Error("Select 1 to 10 images");
@@ -41,6 +43,7 @@ export const createPost = mutation({
     await ctx.db.patch(currentUser._id, {
       posts: currentUser.posts + 1,
     });
+    await queueContentScan(ctx, { kind: "post", id: postId });
 
     return postId;
   },
@@ -77,7 +80,7 @@ export const getPost = query({
 export const getExplorePosts = query({
   handler: async (ctx) => {
     await getAuthenticatedUser(ctx);
-    const posts = await ctx.db.query("posts").order("desc").take(30);
+    const posts = await ctx.db.query("posts").filter((q) => q.neq(q.field("moderationHidden"), true)).order("desc").take(30);
     return posts.map(({ _id, imageUrl, caption }) => ({ _id, imageUrl, caption }));
   },
 });
@@ -92,8 +95,8 @@ export const searchPosts = query({
       .withSearchIndex("search_caption", (q) => q.search("caption", word))
       .take(hashtagOnly ? 100 : 30);
     const needle = `#${word.toLocaleLowerCase()}`;
-    return posts.filter((post) => !hashtagOnly || (post.caption ?? "").toLocaleLowerCase()
-      .split(/\s+/).some((part) => part.replace(/[.,!?;:]+$/, "") === needle))
+    return posts.filter((post) => !post.moderationHidden && (!hashtagOnly || (post.caption ?? "").toLocaleLowerCase()
+      .split(/\s+/).some((part) => part.replace(/[.,!?;:]+$/, "") === needle)))
       .slice(0, 30)
       .map(({ _id, imageUrl, caption }) => ({ _id, imageUrl, caption }));
   },
@@ -104,15 +107,18 @@ export const updateCaption = mutation({
   handler: async (ctx, { postId, caption }) => {
     const viewer = await getAuthenticatedUser(ctx);
     const post = await ctx.db.get(postId);
-    if (!post) throw new Error("Post not found");
+    if (!post || post.moderationHidden) throw new Error("Post not found");
     if (post.userId !== viewer._id) throw new Error("Not authorized to edit this post");
     const text = caption.trim();
     if (text.length > 2200) throw new Error("Caption is too long");
+    if (text === (post.caption ?? "")) return;
     await ctx.db.patch(postId, { caption: text });
+    await queueContentScan(ctx, { kind: "post", id: postId });
   },
 });
 
 async function getPostCard(ctx: QueryCtx, post: Doc<"posts">, viewerId: Id<"users">) {
+  if (post.moderationHidden) return null;
   const [author, like, bookmark] = await Promise.all([
     ctx.db.get(post.userId),
     ctx.db.query("likes").withIndex("by_user_and_post", (q) =>
@@ -146,7 +152,7 @@ export const toggleLike = mutation({
       .first();
 
     const post = await ctx.db.get(args.postId);
-    if (!post) throw new Error("Post not found");
+    if (!post || post.moderationHidden) throw new Error("Post not found");
 
     if (existing) {
       // remove like
@@ -234,9 +240,7 @@ export const deletePost = mutation({
     await ctx.db.delete(args.postId);
 
     // decrement user's post count by 1
-    await ctx.db.patch(currentUser._id, {
-      posts: Math.max(0, (currentUser.posts || 1) - 1),
-    });
+    if (!post.moderationHidden) await ctx.db.patch(currentUser._id, { posts: Math.max(0, currentUser.posts - 1) });
   },
 });
 
@@ -252,6 +256,7 @@ export const getPostsByUser = query({
     const posts = await ctx.db
       .query("posts")
       .withIndex("by_user", (q) => q.eq("userId", args.userId || user._id))
+      .filter((q) => q.neq(q.field("moderationHidden"), true))
       .order("desc")
       .collect();
 

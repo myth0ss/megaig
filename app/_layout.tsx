@@ -1,5 +1,6 @@
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import InitialLayout from "@/components/InitialLayout";
+import VideoCallsProvider from "@/components/calls/VideoCallsProvider";
 import ClerkAndConvexProvider from "@/providers/ClerkAndConvexProvider";
 import { SplashScreen } from "expo-router";
 import { useFonts } from "expo-font";
@@ -46,7 +47,7 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }} onLayout={onLayoutRootView}>
           <ThemeProvider value={theme}>
-            <InitialLayout />
+            <VideoCallsProvider><InitialLayout /></VideoCallsProvider>
           </ThemeProvider>
         </SafeAreaView>
       </SafeAreaProvider>
