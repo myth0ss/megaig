@@ -1,6 +1,7 @@
 import { Id } from "./_generated/dataModel";
 import { mutation, MutationCtx, query, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
+import { paginationOptsValidator } from "convex/server";
 
 export const createUser = mutation({
   args: {
@@ -83,6 +84,51 @@ export const getUserProfile = query({
     if (!user) throw new Error("User not found");
 
     return user;
+  },
+});
+
+export const searchProfiles = query({
+  args: { term: v.string() },
+  handler: async (ctx, { term }) => {
+    const viewer = await getAuthenticatedUser(ctx);
+    const text = term.trim().replace(/^@/, "").slice(0, 80);
+    if (!text) return [];
+
+    const [byUsername, byName] = await Promise.all([
+      ctx.db.query("users").withSearchIndex("search_username", (q) => q.search("username", text)).take(21),
+      ctx.db.query("users").withSearchIndex("search_fullname", (q) => q.search("fullname", text)).take(21),
+    ]);
+
+    return [...new Map([...byUsername, ...byName].map((user) => [user._id, user])).values()]
+      .filter((user) => user._id !== viewer._id)
+      .slice(0, 20)
+      .map(({ _id, username, fullname, image }) => ({ _id, username, fullname, image }));
+  },
+});
+
+export const listConnections = query({
+  args: {
+    userId: v.id("users"),
+    kind: v.union(v.literal("followers"), v.literal("following")),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, { userId, kind, paginationOpts }) => {
+    const viewer = await getAuthenticatedUser(ctx);
+    const followers = kind === "followers";
+    const connections = followers
+      ? ctx.db.query("follows").withIndex("by_following", (q) => q.eq("followingId", userId))
+      : ctx.db.query("follows").withIndex("by_follower", (q) => q.eq("followerId", userId));
+    const page = await connections.order("desc").paginate(paginationOpts);
+    const profiles = await Promise.all(page.page.map((follow) =>
+      ctx.db.get(followers ? follow.followerId : follow.followingId)
+    ));
+
+    return {
+      ...page,
+      page: profiles.filter((profile) => profile !== null).map(({ _id, username, fullname, image }) => ({
+        _id, username, fullname, image, isViewer: _id === viewer._id,
+      })),
+    };
   },
 });
 

@@ -1,61 +1,33 @@
 import { Loader } from "@/components/Loader";
+import PostGrid from "@/components/PostGrid";
 import { COLORS } from "@/constants/theme";
 import { api } from "@/convex/_generated/api";
 import { styles } from "@/styles/feed.styles";
-import { useQuery } from "convex/react";
-import { Image } from "expo-image";
-import { View, Text, ScrollView } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useConvexAuth, useQuery } from "convex/react";
+import { useRouter } from "expo-router";
+import { Pressable, ScrollView, Text, View } from "react-native";
 
 export default function Bookmarks() {
-  const bookmarkedPosts = useQuery(api.bookmarks.getBookmarkedPosts);
-
-  if (bookmarkedPosts === undefined) return <Loader />;
-  if (bookmarkedPosts.length === 0) return <NoBookmarksFound />;
+  const { isAuthenticated } = useConvexAuth();
+  const posts = useQuery(api.bookmarks.getBookmarkedPosts, isAuthenticated ? {} : "skip");
+  const saved = posts?.filter((post) => post !== null);
+  const router = useRouter();
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Bookmarks</Text>
+        <Pressable style={styles.iconButton} accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.canGoBack() ? router.back() : router.replace("/(tabs)")}>
+          <Ionicons name="arrow-back" size={24} color={COLORS.white} />
+        </Pressable>
+        <Text style={styles.headerTitle}>Saved</Text>
+        <View style={{ width: 44 }} />
       </View>
-
-      {/* POSTS */}
-      <ScrollView
-        contentContainerStyle={{
-          padding: 8,
-          flexDirection: "row",
-          flexWrap: "wrap",
-        }}
-      >
-        {bookmarkedPosts.map((post) => {
-          if (!post) return null;
-          return (
-            <View key={post._id} style={{ width: "33.33%", padding: 1 }}>
-              <Image
-                source={post.imageUrl}
-                style={{ width: "100%", aspectRatio: 1 }}
-                contentFit="cover"
-                transition={200}
-                cachePolicy="memory-disk"
-              />
-            </View>
-          );
-        })}
-      </ScrollView>
-    </View>
-  );
-}
-
-function NoBookmarksFound() {
-  return (
-    <View
-      style={{
-        flex: 1,
-        justifyContent: "center",
-        alignItems: "center",
-        backgroundColor: COLORS.background,
-      }}
-    >
-      <Text style={{ color: COLORS.primary, fontSize: 22 }}>No bookmarked posts yet</Text>
+      {saved === undefined ? <Loader /> : saved.length > 0 ? (
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 12 }}>
+          <PostGrid posts={saved} />
+        </ScrollView>
+      ) : <Text style={styles.emptyText}>Photos you save will appear here.</Text>}
     </View>
   );
 }

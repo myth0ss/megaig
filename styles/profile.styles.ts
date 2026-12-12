@@ -1,12 +1,13 @@
 // styles/profile.styles.ts
 import { COLORS } from "@/constants/theme";
-import { Dimensions, StyleSheet } from "react-native";
-
-const { width, height } = Dimensions.get("window");
+import { StyleSheet } from "react-native";
 
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
+    width: "100%",
+    maxWidth: 600,
+    alignSelf: "center",
     backgroundColor: COLORS.background,
   },
   header: {
@@ -107,13 +108,49 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  gridItem: {
-    flex: 1 / 3,
-    aspectRatio: 1,
-    padding: 1,
+  gridHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 10,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.surfaceLight,
   },
-  gridImage: {
+  postBackdrop: {
     flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 16,
+    backgroundColor: "rgba(0, 0, 0, 0.78)",
+  },
+  postDismissArea: StyleSheet.absoluteFill,
+  postPreview: {
+    width: "100%",
+    maxWidth: 680,
+    height: "86%",
+    maxHeight: 820,
+    borderRadius: 16,
+    overflow: "hidden",
+    backgroundColor: COLORS.surface,
+  },
+  postPreviewHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    minHeight: 54,
+  },
+  postPreviewImage: {
+    flex: 1,
+    width: "100%",
+    backgroundColor: COLORS.background,
+  },
+  postCaption: {
+    flexGrow: 0,
+    maxHeight: 120,
+    padding: 14,
   },
   modalContainer: {
     flex: 1,
@@ -169,33 +206,21 @@ export const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
   },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.9)",
-    justifyContent: "center",
-  },
-  postDetailContainer: {
-    backgroundColor: COLORS.background,
-    maxHeight: height * 0.9,
-  },
-  postDetailHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    padding: 12,
-    borderBottomWidth: 0.5,
-    borderBottomColor: COLORS.surface,
-  },
-  postDetailImage: {
-    width: width,
-    height: width,
-  },
   followButton: {
     backgroundColor: COLORS.primary,
     paddingHorizontal: 24,
     paddingVertical: 8,
     borderRadius: 8,
+  },
+  profileActions: {
+    flexDirection: "row",
+    gap: 8,
     marginTop: 16,
+  },
+  profileAction: {
+    flex: 1,
+    minHeight: 40,
+    justifyContent: "center",
   },
   followingButton: {
     backgroundColor: COLORS.surface,
@@ -203,7 +228,7 @@ export const styles = StyleSheet.create({
     borderColor: COLORS.primary,
   },
   followButtonText: {
-    color: COLORS.white,
+    color: COLORS.background,
     fontSize: 14,
     fontWeight: "600",
     textAlign: "center",
@@ -227,12 +252,6 @@ export const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-  },
-  postsGrid: {
-    flex: 1,
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
   },
   headerTitle: {
     fontSize: 18,

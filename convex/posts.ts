@@ -1,8 +1,7 @@
-import { getNotifications } from "./notifications";
 import { v } from "convex/values";
-import { mutation, MutationCtx, query } from "./_generated/server";
+import { mutation, query, QueryCtx } from "./_generated/server";
 import { getAuthenticatedUser } from "./users";
-import { Id } from "./_generated/dataModel";
+import { Doc, Id } from "./_generated/dataModel";
 
 export const generateUploadUrl = mutation(async (ctx) => {
   const identity = await ctx.auth.getUserIdentity();
@@ -13,20 +12,26 @@ export const generateUploadUrl = mutation(async (ctx) => {
 export const createPost = mutation({
   args: {
     caption: v.optional(v.string()),
-    storageId: v.id("_storage"),
+    storageId: v.optional(v.id("_storage")),
+    storageIds: v.optional(v.array(v.id("_storage"))),
   },
 
   handler: async (ctx, args) => {
     const currentUser = await getAuthenticatedUser(ctx);
 
-    const imageUrl = await ctx.storage.getUrl(args.storageId);
-    if (!imageUrl) throw new Error("Image not found");
+    const storageIds = args.storageIds ?? (args.storageId ? [args.storageId] : []);
+    if (storageIds.length < 1 || storageIds.length > 10) throw new Error("Select 1 to 10 images");
+    const urls = await Promise.all(storageIds.map((id) => ctx.storage.getUrl(id)));
+    if (urls.some((url) => !url)) throw new Error("Image not found");
+    const imageUrls = urls as string[];
 
     // create post
     const postId = await ctx.db.insert("posts", {
       userId: currentUser._id,
-      imageUrl,
-      storageId: args.storageId,
+      imageUrl: imageUrls[0],
+      storageId: storageIds[0],
+      imageUrls,
+      storageIds,
       caption: args.caption,
       likes: 0,
       comments: 0,
@@ -42,48 +47,91 @@ export const createPost = mutation({
 });
 
 export const getFeedPosts = query({
-  handler: async (ctx) => {
+  args: { followingOnly: v.optional(v.boolean()) },
+  handler: async (ctx, { followingOnly }) => {
     const currentUser = await getAuthenticatedUser(ctx);
 
-    // get all posts
-    const posts = await ctx.db.query("posts").order("desc").collect();
-    if (posts.length === 0) return [];
-
-    // enhance posts with userdata and interaction status
-    const postsWithInfo = await Promise.all(
-      posts.map(async (post) => {
-        const postAuthor = (await ctx.db.get(post.userId))!;
-
-        const like = await ctx.db
-          .query("likes")
-          .withIndex("by_user_and_post", (q) =>
-            q.eq("userId", currentUser._id).eq("postId", post._id)
-          )
-          .first();
-
-        const bookmark = await ctx.db
-          .query("bookmarks")
-          .withIndex("by_user_and_post", (q) =>
-            q.eq("userId", currentUser._id).eq("postId", post._id)
-          )
-          .first();
-
-        return {
-          ...post,
-          author: {
-            _id: postAuthor?._id,
-            username: postAuthor?.username,
-            image: postAuthor?.image,
-          },
-          isLiked: !!like,
-          isBookmarked: !!bookmark,
-        };
-      })
-    );
-
-    return postsWithInfo;
+    let posts = await ctx.db.query("posts").order("desc").collect();
+    if (followingOnly) {
+      const follows = await ctx.db.query("follows")
+        .withIndex("by_follower", (q) => q.eq("followerId", currentUser._id))
+        .collect();
+      const followedIds = new Set(follows.map((follow) => follow.followingId));
+      posts = posts.filter((post) => followedIds.has(post.userId));
+    }
+    const cards = await Promise.all(posts.map((post) => getPostCard(ctx, post, currentUser._id)));
+    return cards.filter((post) => post !== null);
   },
 });
+
+export const getPost = query({
+  args: { postId: v.string() },
+  handler: async (ctx, { postId }) => {
+    const viewer = await getAuthenticatedUser(ctx);
+    const id = ctx.db.normalizeId("posts", postId);
+    const post = id ? await ctx.db.get(id) : null;
+    return post ? getPostCard(ctx, post, viewer._id) : null;
+  },
+});
+
+export const getExplorePosts = query({
+  handler: async (ctx) => {
+    await getAuthenticatedUser(ctx);
+    const posts = await ctx.db.query("posts").order("desc").take(30);
+    return posts.map(({ _id, imageUrl, caption }) => ({ _id, imageUrl, caption }));
+  },
+});
+
+export const searchPosts = query({
+  args: { term: v.string(), hashtagOnly: v.optional(v.boolean()) },
+  handler: async (ctx, { term, hashtagOnly }) => {
+    await getAuthenticatedUser(ctx);
+    const word = term.trim().replace(/^#/, "").slice(0, 80);
+    if (word.length < 2) return [];
+    const posts = await ctx.db.query("posts")
+      .withSearchIndex("search_caption", (q) => q.search("caption", word))
+      .take(hashtagOnly ? 100 : 30);
+    const needle = `#${word.toLocaleLowerCase()}`;
+    return posts.filter((post) => !hashtagOnly || (post.caption ?? "").toLocaleLowerCase()
+      .split(/\s+/).some((part) => part.replace(/[.,!?;:]+$/, "") === needle))
+      .slice(0, 30)
+      .map(({ _id, imageUrl, caption }) => ({ _id, imageUrl, caption }));
+  },
+});
+
+export const updateCaption = mutation({
+  args: { postId: v.id("posts"), caption: v.string() },
+  handler: async (ctx, { postId, caption }) => {
+    const viewer = await getAuthenticatedUser(ctx);
+    const post = await ctx.db.get(postId);
+    if (!post) throw new Error("Post not found");
+    if (post.userId !== viewer._id) throw new Error("Not authorized to edit this post");
+    const text = caption.trim();
+    if (text.length > 2200) throw new Error("Caption is too long");
+    await ctx.db.patch(postId, { caption: text });
+  },
+});
+
+async function getPostCard(ctx: QueryCtx, post: Doc<"posts">, viewerId: Id<"users">) {
+  const [author, like, bookmark] = await Promise.all([
+    ctx.db.get(post.userId),
+    ctx.db.query("likes").withIndex("by_user_and_post", (q) =>
+      q.eq("userId", viewerId).eq("postId", post._id)
+    ).first(),
+    ctx.db.query("bookmarks").withIndex("by_user_and_post", (q) =>
+      q.eq("userId", viewerId).eq("postId", post._id)
+    ).first(),
+  ]);
+
+  if (!author) return null;
+  return {
+    ...post,
+    author: { _id: author._id, username: author.username, image: author.image },
+    isLiked: !!like,
+    isBookmarked: !!bookmark,
+    isOwner: author._id === viewerId,
+  };
+}
 
 export const toggleLike = mutation({
   args: { postId: v.id("posts") },
@@ -178,7 +226,9 @@ export const deletePost = mutation({
     }
 
     // delete the storage file
-    await ctx.storage.delete(post.storageId);
+    for (const storageId of new Set(post.storageIds ?? [post.storageId])) {
+      await ctx.storage.delete(storageId);
+    }
 
     // delete the post
     await ctx.db.delete(args.postId);
@@ -202,6 +252,7 @@ export const getPostsByUser = query({
     const posts = await ctx.db
       .query("posts")
       .withIndex("by_user", (q) => q.eq("userId", args.userId || user._id))
+      .order("desc")
       .collect();
 
     return posts;

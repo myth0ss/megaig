@@ -17,7 +17,7 @@ export const styles = StyleSheet.create({
     width: 60,
     height: 60,
     borderRadius: 18,
-    backgroundColor: "rgba(74, 222, 128, 0.15)",
+    backgroundColor: COLORS.surfaceLight,
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 20,
@@ -30,12 +30,6 @@ export const styles = StyleSheet.create({
     letterSpacing: 0.5,
     marginBottom: 8,
   },
-  tagline: {
-    fontSize: 16,
-    color: COLORS.grey,
-    letterSpacing: 1,
-    textTransform: "lowercase",
-  },
   illustrationContainer: {
     flex: 1,
     justifyContent: "center",
@@ -43,7 +37,7 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 40,
   },
   illustration: {
-    width: width * 0.75,
+    width: Math.min(width * 0.75, 340),
     height: width * 0.75,
     maxHeight: 280,
   },
@@ -85,10 +79,16 @@ export const styles = StyleSheet.create({
     fontWeight: "600",
     color: COLORS.surface,
   },
-  termsText: {
-    textAlign: "center",
-    fontSize: 12,
-    color: COLORS.grey,
-    maxWidth: 280,
+  googleButtonDisabled: { opacity: 0.65 },
+  authError: { color: COLORS.like, textAlign: "center", maxWidth: 320 },
+  callbackContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    gap: 16,
+    backgroundColor: COLORS.background,
   },
+  callbackText: { color: COLORS.white, textAlign: "center" },
+  callbackLink: { color: COLORS.primary, fontWeight: "600" },
 });

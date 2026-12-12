@@ -5,6 +5,9 @@ import { COLORS } from "@/constants/theme";
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
+    width: "100%",
+    maxWidth: 600,
+    alignSelf: "center",
     backgroundColor: COLORS.background,
   },
   header: {

@@ -6,10 +6,24 @@ import { useFonts } from "expo-font";
 import { useCallback, useEffect } from "react";
 import * as NavigationBar from "expo-navigation-bar";
 import { Platform } from "react-native";
+import { COLORS } from "@/constants/theme";
+import { DarkTheme, ThemeProvider } from "expo-router/react-navigation";
 
 import { StatusBar } from "expo-status-bar";
 
 SplashScreen.preventAutoHideAsync();
+
+const theme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: COLORS.background,
+    card: COLORS.background,
+    border: COLORS.surfaceLight,
+    text: COLORS.white,
+    primary: COLORS.primary,
+  },
+};
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -23,16 +37,17 @@ export default function RootLayout() {
   // update the native navigation bar on Android.
   useEffect(() => {
     if (Platform.OS === "android") {
-      NavigationBar.setBackgroundColorAsync("#000000");
-      NavigationBar.setButtonStyleAsync("light");
+      NavigationBar.setStyle("light");
     }
   }, []);
 
   return (
     <ClerkAndConvexProvider>
       <SafeAreaProvider>
-        <SafeAreaView style={{ flex: 1, backgroundColor: "#000" }} onLayout={onLayoutRootView}>
-          <InitialLayout />
+        <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }} onLayout={onLayoutRootView}>
+          <ThemeProvider value={theme}>
+            <InitialLayout />
+          </ThemeProvider>
         </SafeAreaView>
       </SafeAreaProvider>
       <StatusBar style="light" />

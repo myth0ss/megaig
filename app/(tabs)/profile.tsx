@@ -1,11 +1,15 @@
+import PostGrid from "@/components/PostGrid";
+import ProfilePostModal from "@/components/ProfilePostModal";
+import ProfileStats from "@/components/ProfileStats";
+import { Link } from "expo-router";
 import { Loader } from "@/components/Loader";
 import { COLORS } from "@/constants/theme";
 import { api } from "@/convex/_generated/api";
-import { Doc } from "@/convex/_generated/dataModel";
+import { Id } from "@/convex/_generated/dataModel";
 import { styles } from "@/styles/profile.styles";
 import { useAuth } from "@clerk/clerk-expo";
 import { Ionicons } from "@expo/vector-icons";
-import { useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { Image } from "expo-image";
 import { useState } from "react";
 import {
@@ -13,17 +17,18 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  FlatList,
   Modal,
   TouchableWithoutFeedback,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   TextInput,
 } from "react-native";
 
 export default function Profile() {
   const { signOut, userId } = useAuth();
+  const { isAuthenticated } = useConvexAuth();
   const [isEditModalVisible, setIsEditModalVisible] = useState(false);
   const currentUser = useQuery(api.users.getUserByClerkId, userId ? { clerkId: userId } : "skip");
 
@@ -32,8 +37,9 @@ export default function Profile() {
     bio: currentUser?.bio || "",
   });
 
-  const [selectedPost, setSelectedPost] = useState<Doc<"posts"> | null>(null);
-  const posts = useQuery(api.posts.getPostsByUser, {});
+  const posts = useQuery(api.posts.getPostsByUser, isAuthenticated ? {} : "skip");
+  const [selectedPostId, setSelectedPostId] = useState<Id<"posts"> | null>(null);
+  const closePost = () => setSelectedPostId(null);
 
   const updateProfile = useMutation(api.users.updateProfile);
 
@@ -71,53 +77,35 @@ export default function Profile() {
               />
             </View>
 
-            <View style={styles.statsContainer}>
-              <View style={styles.statItem}>
-                <Text style={styles.statNumber}>{currentUser.posts}</Text>
-                <Text style={styles.statLabel}>Posts</Text>
-              </View>
-              <View style={styles.statItem}>
-                <Text style={styles.statNumber}>{currentUser.followers}</Text>
-                <Text style={styles.statLabel}>Followers</Text>
-              </View>
-              <View style={styles.statItem}>
-                <Text style={styles.statNumber}>{currentUser.following}</Text>
-                <Text style={styles.statLabel}>Following</Text>
-              </View>
-            </View>
+            <ProfileStats profile={currentUser} />
           </View>
 
           <Text style={styles.name}>{currentUser.fullname}</Text>
-          {currentUser.bio && <Text style={styles.bio}>{currentUser.bio}</Text>}
+          {currentUser.bio?.trim() ? <Text style={styles.bio}>{currentUser.bio}</Text> : null}
 
           <View style={styles.actionButtons}>
-            <TouchableOpacity style={styles.editButton} onPress={() => setIsEditModalVisible(true)}>
+            <TouchableOpacity style={styles.editButton} onPress={() => {
+              setEditedProfile({ fullname: currentUser.fullname, bio: currentUser.bio ?? "" });
+              setIsEditModalVisible(true);
+            }}>
               <Text style={styles.editButtonText}>Edit Profile</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.shareButton}>
-              <Ionicons name="share-outline" size={20} color={COLORS.white} />
-            </TouchableOpacity>
+            <Link href="/(tabs)/bookmarks" asChild>
+              <TouchableOpacity style={styles.shareButton} accessibilityLabel="Saved posts">
+                <Ionicons name="bookmark-outline" size={20} color={COLORS.white} />
+              </TouchableOpacity>
+            </Link>
           </View>
         </View>
 
-        {posts.length === 0 && <NoPostsFound />}
-
-        <FlatList
-          data={posts}
-          numColumns={3}
-          scrollEnabled={false}
-          renderItem={({ item }) => (
-            <TouchableOpacity style={styles.gridItem} onPress={() => setSelectedPost(item)}>
-              <Image
-                source={item.imageUrl}
-                style={styles.gridImage}
-                contentFit="cover"
-                transition={200}
-              />
-            </TouchableOpacity>
-          )}
-        />
+        <View style={styles.gridHeading}>
+          <Ionicons name="grid-outline" size={21} color={COLORS.primary} />
+          <Text style={styles.name}>Posts</Text>
+        </View>
+        {posts.length === 0 ? <NoPostsFound /> : <PostGrid posts={posts} onOpenPost={setSelectedPostId} />}
       </ScrollView>
+
+      {selectedPostId && <ProfilePostModal postId={selectedPostId} onClose={closePost} />}
 
       {/* EDIT PROFILE MODAL */}
       <Modal
@@ -169,31 +157,6 @@ export default function Profile() {
         </TouchableWithoutFeedback>
       </Modal>
 
-      {/* SELECTED IMAGE MODAL */}
-      <Modal
-        visible={!!selectedPost}
-        animationType="fade"
-        transparent={true}
-        onRequestClose={() => setSelectedPost(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          {selectedPost && (
-            <View style={styles.postDetailContainer}>
-              <View style={styles.postDetailHeader}>
-                <TouchableOpacity onPress={() => setSelectedPost(null)}>
-                  <Ionicons name="close" size={24} color={COLORS.white} />
-                </TouchableOpacity>
-              </View>
-
-              <Image
-                source={selectedPost.imageUrl}
-                cachePolicy={"memory-disk"}
-                style={styles.postDetailImage}
-              />
-            </View>
-          )}
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -202,7 +165,7 @@ function NoPostsFound() {
   return (
     <View
       style={{
-        height: "100%",
+        paddingVertical: 40,
         backgroundColor: COLORS.background,
         justifyContent: "center",
         alignItems: "center",

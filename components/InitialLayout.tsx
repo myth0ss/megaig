@@ -12,10 +12,11 @@ export default function InitialLayout() {
     if (!isLoaded) return;
 
     const inAuthScreen = segments[0] === "(auth)";
+    if (inAuthScreen && segments[1] === "sso-callback") return;
 
     if (!isSignedIn && !inAuthScreen) router.replace("/(auth)/login");
     else if (isSignedIn && inAuthScreen) router.replace("/(tabs)");
-  }, [isLoaded, isSignedIn, segments]);
+  }, [isLoaded, isSignedIn, router, segments]);
 
   if (!isLoaded) return null;
 

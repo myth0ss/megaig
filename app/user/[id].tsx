@@ -1,3 +1,6 @@
+import PostGrid from "@/components/PostGrid";
+import ProfilePostModal from "@/components/ProfilePostModal";
+import ProfileStats from "@/components/ProfileStats";
 import { Loader } from "@/components/Loader";
 import { COLORS } from "@/constants/theme";
 import { api } from "@/convex/_generated/api";
@@ -6,12 +9,16 @@ import { styles } from "@/styles/profile.styles";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery } from "convex/react";
 import { Image } from "expo-image";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { View, Text, TouchableOpacity, ScrollView, Pressable, FlatList } from "react-native";
+import { Link, useLocalSearchParams, useRouter } from "expo-router";
+import { useState } from "react";
+import { View, Text, TouchableOpacity, ScrollView, Pressable, StyleSheet } from "react-native";
+
+const messageActionStyle = StyleSheet.flatten([styles.editButton, styles.profileAction]);
 
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
+  const [selectedPostId, setSelectedPostId] = useState<Id<"posts"> | null>(null);
 
   const profile = useQuery(api.users.getUserProfile, { id: id as Id<"users"> });
   const posts = useQuery(api.posts.getPostsByUser, { userId: id as Id<"users"> });
@@ -48,62 +55,41 @@ export default function UserProfileScreen() {
             />
 
             {/* STATS */}
-            <View style={styles.statsContainer}>
-              <View style={styles.statItem}>
-                <Text style={styles.statNumber}>{profile.posts}</Text>
-                <Text style={styles.statLabel}>Posts</Text>
-              </View>
-              <View style={styles.statItem}>
-                <Text style={styles.statNumber}>{profile.followers}</Text>
-                <Text style={styles.statLabel}>Followers</Text>
-              </View>
-              <View style={styles.statItem}>
-                <Text style={styles.statNumber}>{profile.following}</Text>
-                <Text style={styles.statLabel}>Following</Text>
-              </View>
-            </View>
+            <ProfileStats profile={profile} />
           </View>
 
           <Text style={styles.name}>{profile.fullname}</Text>
-          {profile.bio && <Text style={styles.bio}>{profile.bio}</Text>}
+          {profile.bio?.trim() ? <Text style={styles.bio}>{profile.bio}</Text> : null}
 
-          <Pressable
-            style={[styles.followButton, isFollowing && styles.followingButton]}
-            onPress={() => toggleFollow({ followingId: id as Id<"users"> })}
-          >
-            <Text style={[styles.followButtonText, isFollowing && styles.followingButtonText]}>
-              {isFollowing ? "Following" : "Follow"}
-            </Text>
-          </Pressable>
+          <View style={styles.profileActions}>
+            <Pressable
+              style={[styles.followButton, styles.profileAction, isFollowing && styles.followingButton]}
+              onPress={() => toggleFollow({ followingId: profile._id })}
+            >
+              <Text style={[styles.followButtonText, isFollowing && styles.followingButtonText]}>
+                {isFollowing ? "Following" : "Follow"}
+              </Text>
+            </Pressable>
+            <Link href={{ pathname: "/(tabs)/messages", params: { peer: profile._id } }} asChild>
+              <Pressable style={messageActionStyle}>
+                <Text style={styles.editButtonText}>Message</Text>
+              </Pressable>
+            </Link>
+          </View>
         </View>
 
-        <View style={styles.postsGrid}>
-          {posts.length === 0 ? (
-            <View style={styles.noPostsContainer}>
-              <Ionicons name="images-outline" size={48} color={COLORS.grey} />
-              <Text style={styles.noPostsText}>No posts yet</Text>
-            </View>
-          ) : (
-            <FlatList
-              data={posts}
-              numColumns={3}
-              scrollEnabled={false}
-              renderItem={({ item }) => (
-                <TouchableOpacity style={styles.gridItem}>
-                  <Image
-                    source={item.imageUrl}
-                    style={styles.gridImage}
-                    contentFit="cover"
-                    transition={200}
-                    cachePolicy="memory-disk"
-                  />
-                </TouchableOpacity>
-              )}
-              keyExtractor={(item) => item._id}
-            />
-          )}
+        <View style={styles.gridHeading}>
+          <Ionicons name="grid-outline" size={21} color={COLORS.primary} />
+          <Text style={styles.name}>Posts</Text>
         </View>
+        {posts.length === 0 ? (
+          <View style={styles.noPostsContainer}>
+            <Ionicons name="images-outline" size={48} color={COLORS.grey} />
+            <Text style={styles.noPostsText}>No posts yet</Text>
+          </View>
+        ) : <PostGrid posts={posts} onOpenPost={setSelectedPostId} />}
       </ScrollView>
+      {selectedPostId && <ProfilePostModal postId={selectedPostId} onClose={() => setSelectedPostId(null)} />}
     </View>
   );
 }

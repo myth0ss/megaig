@@ -1,6 +1,9 @@
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
-import { TokenCache } from "@clerk/clerk-expo/dist/cache";
+import type { ClerkProvider } from "@clerk/clerk-expo";
+import type { ComponentProps } from "react";
+
+type TokenCache = NonNullable<ComponentProps<typeof ClerkProvider>["tokenCache"]>;
 
 const createTokenCache = (): TokenCache => {
   return {

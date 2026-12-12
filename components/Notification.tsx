@@ -1,12 +1,16 @@
 import { COLORS } from "@/constants/theme";
+import { api } from "@/convex/_generated/api";
 import { styles } from "@/styles/notifications.styles";
 import { Ionicons } from "@expo/vector-icons";
+import { FunctionReturnType } from "convex/server";
 import { formatDistanceToNow } from "date-fns";
 import { Image } from "expo-image";
 import { Link } from "expo-router";
 import { Text, TouchableOpacity, View } from "react-native";
 
-export default function Notification({ notification }: any) {
+type Activity = FunctionReturnType<typeof api.notifications.getNotifications>[number];
+
+export default function Notification({ notification }: { notification: Activity }) {
   return (
     <View style={styles.notificationItem}>
       <View style={styles.notificationContent}>
@@ -51,12 +55,16 @@ export default function Notification({ notification }: any) {
       </View>
 
       {notification.post && (
-        <Image
-          source={notification.post.imageUrl}
-          style={styles.postImage}
-          contentFit="cover"
-          transition={200}
-        />
+        <Link href={{ pathname: "/post/[id]", params: { id: notification.post._id } }} asChild>
+          <TouchableOpacity accessibilityLabel="Open post">
+            <Image
+              source={notification.post.imageUrl}
+              style={styles.postImage}
+              contentFit="cover"
+              transition={200}
+            />
+          </TouchableOpacity>
+        </Link>
       )}
     </View>
   );

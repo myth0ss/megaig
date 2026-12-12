@@ -3,68 +3,141 @@ import Post from "@/components/Post";
 import StoriesSection from "@/components/Stories";
 import { COLORS } from "@/constants/theme";
 import { api } from "@/convex/_generated/api";
+import { styles } from "@/styles/feed.styles";
 import { useAuth } from "@clerk/clerk-expo";
 import { Ionicons } from "@expo/vector-icons";
-import { useQuery } from "convex/react";
-import { FlatList, RefreshControl, Text, TouchableOpacity, View } from "react-native";
-import { styles } from "../../styles/feed.styles";
-import { useState } from "react";
+import { useConvexAuth, useQuery } from "convex/react";
+import { Link, useIsFocused } from "expo-router";
+import { Image } from "expo-image";
+import { useEffect, useRef, useState } from "react";
+import { FlatList, Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
 
-export default function Index() {
-  const { signOut } = useAuth();
-  const [refreshing, setRefreshing] = useState(false);
+export default function Feed() {
+  const feedRef = useRef<FlatList>(null);
+  const isFocused = useIsFocused();
+  const { userId, signOut } = useAuth();
+  const { isAuthenticated } = useConvexAuth();
+  const { width } = useWindowDimensions();
+  const showAccountPanel = Platform.OS === "web" && width >= 1200;
+  const [followingOnly, setFollowingOnly] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const posts = useQuery(api.posts.getFeedPosts, isAuthenticated ? { followingOnly } : "skip");
+  const currentUser = useQuery(
+    api.users.getUserByClerkId,
+    showAccountPanel && isAuthenticated && userId ? { clerkId: userId } : "skip",
+  );
 
-  const posts = useQuery(api.posts.getFeedPosts);
+  useEffect(() => {
+    if (Platform.OS !== "web" || !isFocused) return;
 
-  if (posts === undefined) return <Loader />;
-  if (posts.length === 0) return <NoPostsFound />;
+    const forwardWheelOutsideFeed = (event: WheelEvent) => {
+      if (event.ctrlKey || !event.deltaY) return;
+      const scrollNode = feedRef.current?.getScrollableNode() as HTMLElement | null;
+      const target = event.target as Element | null;
+      if (!scrollNode || !target || scrollNode.contains(target)) return;
+      if (document.querySelector('[aria-modal="true"], [role="dialog"]')) return;
+      if (target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      scrollNode.scrollTop += event.deltaY;
+      event.preventDefault();
+    };
 
-  // this does nothing
-  const onRefresh = () => {
-    setRefreshing(true);
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 2000);
+    document.addEventListener("wheel", forwardWheelOutsideFeed, { passive: false });
+    return () => document.removeEventListener("wheel", forwardWheelOutsideFeed);
+  }, [isFocused]);
+
+  const handleSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   return (
-    <View style={styles.container}>
-      {/* HEADER */}
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>spotlight</Text>
-        <TouchableOpacity onPress={() => signOut()}>
-          <Ionicons name="log-out-outline" size={24} color={COLORS.white} />
-        </TouchableOpacity>
-      </View>
-
-      <FlatList
-        data={posts}
-        renderItem={({ item }) => <Post post={item} />}
-        keyExtractor={(item) => item._id}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 60 }}
-        ListHeaderComponent={<StoriesSection />}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={COLORS.primary}
-          />
-        }
-      />
-    </View>
+    <FlatList
+      ref={feedRef}
+      style={styles.page}
+      data={posts ?? []}
+      renderItem={({ item }) => (
+        <View style={[styles.feedRow, showAccountPanel && styles.feedRowWide]}>
+          <View style={styles.feedColumn}><Post post={item} /></View>
+        </View>
+      )}
+      keyExtractor={(item) => item._id}
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={styles.feedListContent}
+      ListHeaderComponent={
+        <View style={[styles.feedRow, showAccountPanel && styles.feedRowWide]}>
+          <View style={styles.feedColumn}>
+            <View style={styles.header}>
+              <Text accessibilityRole="header" style={styles.brand}>MegaIG</Text>
+              <Link href="/(tabs)/bookmarks" asChild>
+                <Pressable accessibilityLabel="Saved posts" style={styles.iconButton}>
+                  <Ionicons name="bookmark-outline" size={23} color={COLORS.white} />
+                </Pressable>
+              </Link>
+            </View>
+            <View style={styles.feedFilters}>
+              {[false, true].map((following) => (
+                <Pressable
+                  key={String(following)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: followingOnly === following }}
+                  onPress={() => setFollowingOnly(following)}
+                  style={[styles.feedFilter, followingOnly === following && styles.feedFilterActive]}
+                >
+                  <Text style={followingOnly === following ? styles.postButton : styles.commentsText}>
+                    {following ? "Following" : "Latest"}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <StoriesSection />
+          </View>
+          {showAccountPanel && (
+            <View style={styles.accountPanel}>
+              <Link href="/(tabs)/profile" asChild>
+                <Pressable accessibilityLabel="Open your profile" style={styles.accountIdentity}>
+                  {currentUser?.image ? (
+                    <Image source={currentUser.image} style={styles.accountAvatar} contentFit="cover" />
+                  ) : (
+                    <View style={[styles.accountAvatar, styles.accountAvatarPlaceholder]}>
+                      <Ionicons name="person" size={24} color={COLORS.grey} />
+                    </View>
+                  )}
+                  <View style={styles.accountNames}>
+                    <Text numberOfLines={1} style={styles.accountUsername}>{currentUser?.username ?? "Profile"}</Text>
+                    <Text numberOfLines={1} style={styles.accountFullname}>{currentUser?.fullname ?? ""}</Text>
+                  </View>
+                </Pressable>
+              </Link>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Log out"
+                accessibilityState={{ disabled: signingOut }}
+                disabled={signingOut}
+                onPress={handleSignOut}
+                style={styles.accountLogout}
+              >
+                <Ionicons name="log-out-outline" size={23} color={COLORS.primary} />
+              </Pressable>
+            </View>
+          )}
+        </View>
+      }
+      ListEmptyComponent={posts === undefined ? <Loader /> : (
+        <View style={[styles.feedRow, showAccountPanel && styles.feedRowWide]}>
+          <View style={[styles.feedColumn, styles.feedEmpty]}>
+            <Ionicons name="images-outline" size={42} color={COLORS.primary} />
+            <Text style={styles.emptyText}>{followingOnly ? "Photos from accounts you follow will appear here." : "Your feed is empty."}</Text>
+            {followingOnly ? (
+              <Link href="/(tabs)/search" style={styles.postButton}>Find people</Link>
+            ) : <Link href="/(tabs)/create" style={styles.postButton}>Share a photo</Link>}
+          </View>
+        </View>
+      )}
+    />
   );
 }
-
-const NoPostsFound = () => (
-  <View
-    style={{
-      flex: 1,
-      backgroundColor: COLORS.background,
-      justifyContent: "center",
-      alignItems: "center",
-    }}
-  >
-    <Text style={{ fontSize: 20, color: COLORS.primary }}>No posts yet</Text>
-  </View>
-);

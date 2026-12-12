@@ -2,6 +2,8 @@ import { tokenCache } from "@/cache";
 import { ClerkLoaded, ClerkProvider, useAuth } from "@clerk/clerk-expo";
 import { ConvexProviderWithClerk } from "convex/react-clerk";
 import { ConvexReactClient } from "convex/react";
+import { setMediaCacheOwner } from "@/components/chatMediaCache";
+import { useLayoutEffect } from "react";
 
 const convex = new ConvexReactClient(process.env.EXPO_PUBLIC_CONVEX_URL!, {
   unsavedChangesWarning: false,
@@ -19,8 +21,16 @@ export default function ClerkAndConvexProvider({ children }: { children: React.R
   return (
     <ClerkProvider tokenCache={tokenCache} publishableKey={publishableKey}>
       <ConvexProviderWithClerk useAuth={useAuth} client={convex}>
-        <ClerkLoaded>{children}</ClerkLoaded>
+        <MediaCacheSession><ClerkLoaded>{children}</ClerkLoaded></MediaCacheSession>
       </ConvexProviderWithClerk>
     </ClerkProvider>
   );
+}
+
+function MediaCacheSession({ children }: { children: React.ReactNode }) {
+  const { isLoaded, isSignedIn, userId } = useAuth();
+  useLayoutEffect(() => {
+    setMediaCacheOwner(isLoaded && isSignedIn ? userId : null);
+  }, [isLoaded, isSignedIn, userId]);
+  return <>{children}</>;
 }

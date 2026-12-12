@@ -1,27 +1,102 @@
 import { COLORS } from "@/constants/theme";
-import { Dimensions, Platform, StyleSheet } from "react-native";
-
-const { width } = Dimensions.get("window");
+import { Platform, StyleSheet } from "react-native";
 
 export const styles = StyleSheet.create({
+  page: {
+    flex: 1,
+    width: "100%",
+  },
   container: {
     flex: 1,
+    width: "100%",
+    maxWidth: 600,
+    alignSelf: "center",
     backgroundColor: COLORS.background,
+  },
+  feedListContent: {
+    paddingTop: 4,
+    paddingBottom: 12,
+  },
+  feedRow: {
+    width: "100%",
+    maxWidth: 600,
+    alignSelf: "center",
+  },
+  feedRowWide: {
+    maxWidth: 928,
+  },
+  feedColumn: {
+    width: "100%",
+    maxWidth: 600,
+  },
+  feedEmpty: {
+    alignItems: "center",
+    padding: 24,
+  },
+  accountPanel: {
+    width: 288,
+    flexDirection: "row",
+    alignItems: "center",
+    position: "absolute",
+    right: 0,
+    top: 32,
+  },
+  accountIdentity: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  accountAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+  },
+  accountAvatarPlaceholder: {
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.surfaceLight,
+  },
+  accountNames: {
+    flex: 1,
+    minWidth: 0,
+    marginLeft: 12,
+  },
+  accountUsername: {
+    color: COLORS.white,
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  accountFullname: {
+    color: COLORS.grey,
+    fontSize: 14,
+    marginTop: 3,
+  },
+  accountLogout: {
+    width: 40,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: 8,
   },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.surface,
+    minHeight: 60,
   },
   headerTitle: {
-    fontSize: 24,
+    fontSize: 22,
     fontFamily: "JetBrainsMono-Medium",
-    color: COLORS.primary,
+    color: COLORS.white,
   },
+  brand: { fontSize: 25, color: COLORS.primary, fontFamily: "JetBrainsMono-Medium", letterSpacing: -1.2 },
+  emptyText: { padding: 28, color: COLORS.grey, textAlign: "center", fontSize: 15 },
+  iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  feedFilters: { flexDirection: "row", gap: 8, paddingHorizontal: 12, paddingBottom: 12 },
+  feedFilter: { borderRadius: 16, paddingHorizontal: 14, height: 36, justifyContent: "center" },
+  feedFilterActive: { backgroundColor: COLORS.surfaceLight },
   storiesContainer: {
     paddingVertical: 12,
     borderBottomWidth: 1,
@@ -58,7 +133,13 @@ export const styles = StyleSheet.create({
     textAlign: "center",
   },
   post: {
+    marginHorizontal: 12,
     marginBottom: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.surfaceLight,
+    backgroundColor: COLORS.surface,
+    overflow: "hidden",
   },
   postHeader: {
     flexDirection: "row",
@@ -82,20 +163,21 @@ export const styles = StyleSheet.create({
     color: COLORS.white,
   },
   postImage: {
-    width: width,
-    height: width,
+    width: "100%",
+    aspectRatio: 1,
+    backgroundColor: COLORS.background,
   },
   postActions: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingVertical: 2,
   },
   postActionsLeft: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 16,
+    gap: 4,
   },
   postInfo: {
     paddingHorizontal: 12,
@@ -134,9 +216,18 @@ export const styles = StyleSheet.create({
   },
   modalContainer: {
     backgroundColor: COLORS.background,
-    marginBottom: Platform.OS === "ios" ? 44 : 0,
+    height: "76%",
+    width: "100%",
+    maxWidth: 600,
+    alignSelf: "center",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingBottom: Platform.OS === "ios" ? 24 : 0,
+    overflow: "hidden",
+  },
+  modalBackdrop: {
     flex: 1,
-    marginTop: Platform.OS === "ios" ? 44 : 0,
+    backgroundColor: "rgba(0, 0, 0, 0.62)",
   },
   modalHeader: {
     flexDirection: "row",
@@ -153,7 +244,7 @@ export const styles = StyleSheet.create({
     fontWeight: "600",
   },
   commentsList: {
-    flex: 1,
+    flexGrow: 1,
   },
   commentContainer: {
     flexDirection: "row",

@@ -1,24 +1,50 @@
 import { COLORS } from "@/constants/theme";
 import { styles } from "@/styles/auth.styles";
-import { useSSO } from "@clerk/clerk-expo";
+import { useSignIn, useSSO } from "@clerk/clerk-expo";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { View, Text, Image, TouchableOpacity } from "react-native";
+import { useRef, useState } from "react";
+import { View, Text, Image, Platform, TouchableOpacity } from "react-native";
 
-export default function login() {
+export default function Login() {
   const { startSSOFlow } = useSSO();
-  const router = useRouter();
+  const { signIn, isLoaded } = useSignIn();
+  const signingIn = useRef(false);
+  const [isSigningIn, setIsSigningIn] = useState(false);
+  const [error, setError] = useState("");
 
   const handleGoogleSignIn = async () => {
-    try {
-      const { createdSessionId, setActive } = await startSSOFlow({ strategy: "oauth_google" });
+    if (!isLoaded || signingIn.current) return;
+    signingIn.current = true;
+    setIsSigningIn(true);
+    setError("");
 
-      if (setActive && createdSessionId) {
-        setActive({ session: createdSessionId });
-        router.replace("/(tabs)");
+    let redirecting = false;
+    try {
+      if (Platform.OS === "web") {
+        await signIn.authenticateWithRedirect({
+          strategy: "oauth_google",
+          redirectUrl: "/sso-callback",
+          redirectUrlComplete: "/",
+        });
+        redirecting = true;
+        return;
       }
-    } catch (error) {
-      console.error("OAuth error:", error);
+
+      const { createdSessionId, setActive, authSessionResult } = await startSSOFlow({
+        strategy: "oauth_google",
+      });
+      if (setActive && createdSessionId) {
+        await setActive({ session: createdSessionId });
+      } else if (authSessionResult?.type === "success") {
+        setError("Google sign-in could not be completed. Please try again.");
+      }
+    } catch {
+      setError("Could not sign in with Google. Please try again.");
+    } finally {
+      if (!redirecting) {
+        signingIn.current = false;
+        setIsSigningIn(false);
+      }
     }
   };
 
@@ -27,10 +53,9 @@ export default function login() {
       {/* BRAND SECTION */}
       <View style={styles.brandSection}>
         <View style={styles.logoContainer}>
-          <Ionicons name="leaf" size={32} color={COLORS.primary} />
+          <Ionicons name="aperture-outline" size={32} color={COLORS.primary} />
         </View>
-        <Text style={styles.appName}>spotlight</Text>
-        <Text style={styles.tagline}>don't miss anything</Text>
+        <Text style={styles.appName}>MegaIG</Text>
       </View>
 
       {/* ILLUSTRATION */}
@@ -45,19 +70,18 @@ export default function login() {
       {/* LOGIN SECTION */}
       <View style={styles.loginSection}>
         <TouchableOpacity
-          style={styles.googleButton}
+          style={[styles.googleButton, (!isLoaded || isSigningIn) && styles.googleButtonDisabled]}
           onPress={handleGoogleSignIn}
+          disabled={!isLoaded || isSigningIn}
           activeOpacity={0.9}
         >
           <View style={styles.googleIconContainer}>
             <Ionicons name="logo-google" size={20} color={COLORS.surface} />
           </View>
-          <Text style={styles.googleButtonText}>Continue with Google</Text>
+          <Text style={styles.googleButtonText}>{isSigningIn ? "Connecting to Google…" : "Continue with Google"}</Text>
         </TouchableOpacity>
+        {!!error && <Text accessibilityRole="alert" style={styles.authError}>{error}</Text>}
 
-        <Text style={styles.termsText}>
-          By continuing, you agree to our Terms and Privacy Policy
-        </Text>
       </View>
     </View>
   );

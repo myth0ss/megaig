@@ -1,165 +1,106 @@
 import { COLORS } from "@/constants/theme";
 import { api } from "@/convex/_generated/api";
-import { Id } from "@/convex/_generated/dataModel";
 import { styles } from "@/styles/feed.styles";
 import { Ionicons } from "@expo/vector-icons";
-import { useMutation, useQuery } from "convex/react";
+import { useMutation } from "convex/react";
+import { FunctionReturnType } from "convex/server";
+import { formatDistanceToNow } from "date-fns";
 import { Image } from "expo-image";
 import { Link } from "expo-router";
-import { useState } from "react";
-import { View, Text, TouchableOpacity } from "react-native";
-import CommentsModal from "./CommentsModal";
-import { formatDistanceToNow } from "date-fns";
-import { useUser } from "@clerk/clerk-expo";
+import { useRef, useState } from "react";
+import { Alert, Platform, Pressable, Text, View } from "react-native";
+import ProfilePostModal from "./ProfilePostModal";
+import PostCarousel from "./PostCarousel";
+import EditCaptionModal from "./EditCaptionModal";
 
-type PostProps = {
-  post: {
-    _id: Id<"posts">;
-    imageUrl: string;
-    caption?: string;
-    likes: number;
-    comments: number;
-    _creationTime: number;
-    isLiked: boolean;
-    isBookmarked: boolean;
-    author: {
-      _id: string;
-      username: string;
-      image: string;
-    };
-  };
-};
+type PostCard = NonNullable<FunctionReturnType<typeof api.posts.getPost>>;
 
-export default function Post({ post }: PostProps) {
-  const [isLiked, setIsLiked] = useState(post.isLiked);
-  const [isBookmarked, setIsBookmarked] = useState(post.isBookmarked);
-
-  const [showComments, setShowComments] = useState(false);
-
-  const { user } = useUser();
-
-  const currentUser = useQuery(api.users.getUserByClerkId, user ? { clerkId: user.id } : "skip");
-
+export default function Post({ post }: { post: PostCard }) {
+  const [showPostDetails, setShowPostDetails] = useState(false);
+  const [showEdit, setShowEdit] = useState(false);
+  const [error, setError] = useState("");
+  const saving = useRef(false);
   const toggleLike = useMutation(api.posts.toggleLike);
   const toggleBookmark = useMutation(api.bookmarks.toggleBookmark);
   const deletePost = useMutation(api.posts.deletePost);
 
-  const handleLike = async () => {
+  const runAction = async (action: () => Promise<unknown>) => {
+    if (saving.current) return;
+    saving.current = true;
+    setError("");
     try {
-      const newIsLiked = await toggleLike({ postId: post._id });
-      setIsLiked(newIsLiked);
+      await action();
     } catch (error) {
-      console.error("Error toggling like:", error);
+      console.error("Post action failed", error);
+      setError("Something went wrong. Please try again.");
+    } finally {
+      saving.current = false;
     }
   };
 
-  const handleBookmark = async () => {
-    const newIsBookmarked = await toggleBookmark({ postId: post._id });
-    setIsBookmarked(newIsBookmarked);
-  };
-
-  const handleDelete = async () => {
-    try {
-      await deletePost({ postId: post._id });
-    } catch (error) {
-      console.error("Error deleting post:", error);
+  const confirmDelete = () => {
+    const remove = () => void runAction(() => deletePost({ postId: post._id }));
+    if (Platform.OS === "web") {
+      if (window.confirm("Delete this post?")) remove();
+      return;
     }
+    Alert.alert("Delete this post?", "The photo and its interactions will be removed.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: remove },
+    ]);
   };
 
   return (
     <View style={styles.post}>
-      {/* POST HEADER */}
       <View style={styles.postHeader}>
-        <Link
-          href={
-            currentUser?._id === post.author._id ? "/(tabs)/profile" : `/user/${post.author._id}`
-          }
-          asChild
-        >
-          <TouchableOpacity style={styles.postHeaderLeft}>
-            <Image
-              source={post.author.image}
-              style={styles.postAvatar}
-              contentFit="cover"
-              transition={200}
-              cachePolicy="memory-disk"
-            />
-            <Text style={styles.postUsername}>{post.author.username}</Text>
-          </TouchableOpacity>
+        <Link href={post.isOwner ? "/(tabs)/profile" : { pathname: "/user/[id]", params: { id: post.author._id } }} asChild>
+          <Pressable style={styles.postHeaderLeft}>
+            <Image source={post.author.image} style={styles.postAvatar} cachePolicy="memory-disk" />
+            <Text style={styles.postUsername}>@{post.author.username}</Text>
+          </Pressable>
         </Link>
-
-        {/* if i'm the owner of the post, show the delete button  */}
-        {post.author._id === currentUser?._id ? (
-          <TouchableOpacity onPress={handleDelete}>
-            <Ionicons name="trash-outline" size={20} color={COLORS.primary} />
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity>
-            <Ionicons name="ellipsis-horizontal" size={20} color={COLORS.white} />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* IMAGE */}
-      <Image
-        source={post.imageUrl}
-        style={styles.postImage}
-        contentFit="cover"
-        transition={200}
-        cachePolicy="memory-disk"
-      />
-
-      {/* POST ACTIONS */}
-      <View style={styles.postActions}>
-        <View style={styles.postActionsLeft}>
-          <TouchableOpacity onPress={handleLike}>
-            <Ionicons
-              name={isLiked ? "heart" : "heart-outline"}
-              size={24}
-              color={isLiked ? COLORS.primary : COLORS.white}
-            />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => setShowComments(true)}>
-            <Ionicons name="chatbubble-outline" size={22} color={COLORS.white} />
-          </TouchableOpacity>
-        </View>
-        <TouchableOpacity onPress={handleBookmark}>
-          <Ionicons
-            name={isBookmarked ? "bookmark" : "bookmark-outline"}
-            size={22}
-            color={COLORS.white}
-          />
-        </TouchableOpacity>
-      </View>
-
-      {/* POST INFO */}
-      <View style={styles.postInfo}>
-        <Text style={styles.likesText}>
-          {post.likes > 0 ? `${post.likes.toLocaleString()} likes` : "Be the first to like"}
-        </Text>
-        {post.caption && (
-          <View style={styles.captionContainer}>
-            <Text style={styles.captionUsername}>{post.author.username}</Text>
-            <Text style={styles.captionText}>{post.caption}</Text>
+        {post.isOwner && (
+          <View style={{ flexDirection: "row", gap: 16 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Edit caption" hitSlop={10} onPress={() => setShowEdit(true)}>
+              <Ionicons name="pencil-outline" size={20} color={COLORS.grey} />
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Delete post" hitSlop={10} onPress={confirmDelete}>
+              <Ionicons name="trash-outline" size={20} color={COLORS.grey} />
+            </Pressable>
           </View>
         )}
-
-        {post.comments > 0 && (
-          <TouchableOpacity onPress={() => setShowComments(true)}>
-            <Text style={styles.commentsText}>View all {post.comments} comments</Text>
-          </TouchableOpacity>
-        )}
-
-        <Text style={styles.timeAgo}>
-          {formatDistanceToNow(post._creationTime, { addSuffix: true })}
-        </Text>
       </View>
-
-      <CommentsModal
-        postId={post._id}
-        visible={showComments}
-        onClose={() => setShowComments(false)}
-      />
+      <PostCarousel images={post.imageUrls ?? [post.imageUrl]} style={styles.postImage} contentFit="cover" />
+      <View style={styles.postActions}>
+        <View style={styles.postActionsLeft}>
+          <Pressable accessibilityRole="button" accessibilityLabel={post.isLiked ? "Unlike post" : "Like post"} style={styles.iconButton} onPress={() => runAction(() => toggleLike({ postId: post._id }))}>
+            <Ionicons name={post.isLiked ? "heart" : "heart-outline"} size={24} color={post.isLiked ? COLORS.like : COLORS.white} />
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open post and comments" style={styles.iconButton} onPress={() => setShowPostDetails(true)}>
+            <Ionicons name="chatbubble-outline" size={22} color={COLORS.white} />
+          </Pressable>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel={post.isBookmarked ? "Remove saved post" : "Save post"} style={styles.iconButton} onPress={() => runAction(() => toggleBookmark({ postId: post._id }))}>
+          <Ionicons name={post.isBookmarked ? "bookmark" : "bookmark-outline"} size={22} color={COLORS.white} />
+        </Pressable>
+      </View>
+      <View style={styles.postInfo}>
+        {!!error && <Text accessibilityRole="alert" style={{ color: COLORS.like, marginBottom: 6 }}>{error}</Text>}
+        <Text style={styles.likesText}>{post.likes.toLocaleString()} {post.likes === 1 ? "like" : "likes"}</Text>
+        {!!post.caption && (
+          <Text style={[styles.captionText, { marginBottom: 6 }]}>
+            <Text style={styles.captionUsername}>{post.author.username} </Text>{post.caption}
+          </Text>
+        )}
+        {post.comments > 0 && (
+          <Pressable onPress={() => setShowPostDetails(true)}>
+            <Text style={styles.commentsText}>View {post.comments} {post.comments === 1 ? "comment" : "comments"}</Text>
+          </Pressable>
+        )}
+        <Text style={styles.timeAgo}>{formatDistanceToNow(post._creationTime, { addSuffix: true })}</Text>
+      </View>
+      {showPostDetails && <ProfilePostModal postId={post._id} onClose={() => setShowPostDetails(false)} />}
+      {showEdit && <EditCaptionModal postId={post._id} caption={post.caption ?? ""} onClose={() => setShowEdit(false)} />}
     </View>
   );
 }
