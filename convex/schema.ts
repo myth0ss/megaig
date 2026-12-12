@@ -45,7 +45,9 @@ export default defineSchema({
     comments: v.optional(v.number()),
     viewers: v.optional(v.number()),
     moderationHidden: v.optional(v.boolean()),
-  }).index("by_user_request", ["userId", "requestId"]),
+    revision: v.optional(v.number()),
+    replacementRequestId: v.optional(v.string()),
+  }).index("by_user_request", ["userId", "requestId"]).index("by_user", ["userId"]),
 
   moderationCases: defineTable({
     target: moderationTarget,

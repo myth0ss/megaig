@@ -1,8 +1,10 @@
 import { paginationOptsValidator } from "convex/server";
 import { ConvexError, v } from "convex/values";
+import { SHORT_VIDEO_CAPTION_MAX_LENGTH } from "../constants/short-videos";
+import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
-import { queueContentScan } from "./moderation";
-import { internalMutation, internalQuery, mutation, query, QueryCtx } from "./_generated/server";
+import { discardUnreportedCase, queueContentScan } from "./moderation";
+import { internalMutation, internalQuery, mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
 import { getAuthenticatedUser } from "./users";
 
 export const list = query({
@@ -38,6 +40,82 @@ export const saved = query({
     }));
     return { ...result, page: page.filter((video) => video !== null) };
   },
+});
+
+export const byProfile = query({
+  args: { userId: v.id("users"), paginationOpts: paginationOptsValidator },
+  handler: async (ctx, { userId, paginationOpts }) => {
+    const viewer = await getAuthenticatedUser(ctx);
+    const isOwner = viewer._id === userId;
+    const videos = ctx.db.query("shortVideos").withIndex("by_user", (q) => q.eq("userId", userId));
+    const result = await (isOwner ? videos : videos.filter((q) => q.neq(q.field("moderationHidden"), true))).order("desc").paginate(paginationOpts);
+    return {
+      ...result,
+      page: result.page.map(({ _id, caption, thumbnailUrl, duration, moderationHidden, revision }) => ({
+        _id, caption, duration, isOwner, revision: revision ?? 0,
+        hidden: Boolean(moderationHidden), thumbnailUrl: moderationHidden ? null : thumbnailUrl,
+      })),
+    };
+  },
+});
+
+async function loadOwnedVideo(ctx: QueryCtx, videoId: Id<"shortVideos">) {
+  const viewer = await getAuthenticatedUser(ctx);
+  const video = await ctx.db.get(videoId);
+  if (video && video.userId !== viewer._id) throw new ConvexError("You can only manage your own videos.");
+  return video;
+}
+
+function canEditVideo(video: Doc<"shortVideos"> | null): asserts video is Doc<"shortVideos"> {
+  if (!video || video.moderationHidden) throw new ConvexError("This video is unavailable for editing.");
+}
+
+function checkRevision(video: Doc<"shortVideos">, revision: number) {
+  if ((video.revision ?? 0) !== revision) throw new ConvexError("This video was updated. Reopen it to make changes.");
+}
+
+export const updateCaption = mutation({
+  args: { videoId: v.id("shortVideos"), caption: v.string(), revision: v.number() },
+  handler: async (ctx, { videoId, caption, revision }) => {
+    const video = await loadOwnedVideo(ctx, videoId);
+    canEditVideo(video);
+    const text = caption.trim();
+    if (text.length > SHORT_VIDEO_CAPTION_MAX_LENGTH) throw new ConvexError("The caption is too long.");
+    if (video.caption === text) return;
+    checkRevision(video, revision);
+    await ctx.db.patch(videoId, { caption: text, revision: revision + 1 });
+    await queueContentScan(ctx, { kind: "video", id: videoId });
+  },
+});
+
+const CLEANUP_BATCH = 64;
+
+async function deleteRelations(ctx: MutationCtx, videoId: Id<"shortVideos">) {
+  const groups = await Promise.all([
+    ctx.db.query("shortVideoLikes").withIndex("by_video_user", (q) => q.eq("videoId", videoId)).take(CLEANUP_BATCH),
+    ctx.db.query("shortVideoSaves").withIndex("by_video_user", (q) => q.eq("videoId", videoId)).take(CLEANUP_BATCH),
+    ctx.db.query("shortVideoViews").withIndex("by_video_user", (q) => q.eq("videoId", videoId)).take(CLEANUP_BATCH),
+    ctx.db.query("shortVideoComments").withIndex("by_video", (q) => q.eq("videoId", videoId)).take(CLEANUP_BATCH),
+    ctx.db.query("notifications").withIndex("by_video_sender_type", (q) => q.eq("shortVideoId", videoId)).take(CLEANUP_BATCH),
+  ]);
+  await Promise.all(groups.flat().map(({ _id }) => ctx.db.delete(_id)));
+  if (groups.some((rows) => rows.length === CLEANUP_BATCH)) await ctx.scheduler.runAfter(0, internal.shortVideos.removeRelations, { videoId });
+}
+
+export const remove = mutation({
+  args: { videoId: v.id("shortVideos") },
+  handler: async (ctx, { videoId }) => {
+    const video = await loadOwnedVideo(ctx, videoId);
+    if (!video) return;
+    await ctx.db.delete(videoId);
+    await discardUnreportedCase(ctx, { kind: "video", id: videoId });
+    await deleteRelations(ctx, videoId);
+    await ctx.scheduler.runAfter(0, internal.shortVideoAssets.remove, { videoUrl: video.videoUrl, attempt: 0 });
+  },
+});
+
+export const removeRelations = internalMutation({
+  args: { videoId: v.id("shortVideos") }, handler: async (ctx, { videoId }) => await deleteRelations(ctx, videoId),
 });
 
 export const setLike = mutation({
@@ -109,7 +187,7 @@ async function videoCard(ctx: QueryCtx, video: Doc<"shortVideos">, viewerId: Id<
   ]);
   if (!author) return null;
   return {
-    _id, caption, videoUrl, thumbnailUrl, duration, isOwner,
+    _id, caption, videoUrl, thumbnailUrl, duration, isOwner, revision: video.revision ?? 0,
     likes: video.likes ?? 0, comments: video.comments ?? 0, viewers: video.viewers ?? 0,
     liked: Boolean(like), saved: Boolean(save), following: Boolean(follow),
     author: { id: author._id, username: author.username, image: author.image },
@@ -141,6 +219,18 @@ export const existingUpload = internalQuery({
   },
 });
 
+export const checkReplacement = internalQuery({
+  args: { videoId: v.string(), requestId: v.string(), revision: v.number() },
+  handler: async (ctx, { videoId, requestId, revision }) => {
+    const id = ctx.db.normalizeId("shortVideos", videoId);
+    const video = id && await loadOwnedVideo(ctx, id);
+    canEditVideo(video);
+    const reused = video.replacementRequestId === requestId;
+    if (!reused) checkRevision(video, revision);
+    return { id: video._id, reused };
+  },
+});
+
 export const publish = internalMutation({
   args: {
     requestId: v.string(),
@@ -148,8 +238,20 @@ export const publish = internalMutation({
     videoUrl: v.string(),
     thumbnailUrl: v.string(),
     duration: v.number(),
+    replacement: v.optional(v.object({ id: v.id("shortVideos"), revision: v.number() })),
   },
-  handler: async (ctx, args) => {
+  handler: async (ctx, { replacement, ...args }) => {
+    if (replacement) {
+      const video = await loadOwnedVideo(ctx, replacement.id);
+      canEditVideo(video);
+      if (video.replacementRequestId === args.requestId) return { id: video._id, reused: true };
+      checkRevision(video, replacement.revision);
+      const { requestId, ...media } = args;
+      await ctx.db.patch(video._id, { ...media, revision: replacement.revision + 1, replacementRequestId: requestId });
+      await queueContentScan(ctx, { kind: "video", id: video._id });
+      if (video.videoUrl !== media.videoUrl) await ctx.scheduler.runAfter(0, internal.shortVideoAssets.remove, { videoUrl: video.videoUrl, attempt: 0 });
+      return { id: video._id, reused: false };
+    }
     const user = await getAuthenticatedUser(ctx);
     const existing = await findUpload(ctx, user._id, args.requestId);
     if (existing) return { id: existing._id, reused: true };

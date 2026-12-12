@@ -113,16 +113,6 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  gridHeading: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    marginTop: 10,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.surfaceLight,
-  },
   postBackdrop: {
     flex: 1,
     justifyContent: "center",

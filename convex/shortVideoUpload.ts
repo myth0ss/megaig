@@ -5,8 +5,11 @@ import {
   SHORT_VIDEO_MAX_SECONDS,
   shortVideoExtension,
 } from "../constants/short-videos";
+import { ConvexError } from "convex/values";
 import { internal } from "./_generated/api";
+import { Id } from "./_generated/dataModel";
 import { httpAction } from "./_generated/server";
+import { destroyShortVideo } from "./shortVideoAssets";
 import { readUpload } from "./uploadBody";
 
 export const shortVideoCorsHeaders = {
@@ -29,15 +32,28 @@ export const uploadShortVideo = httpAction(async (ctx, request): Promise<Respons
   const { searchParams } = new URL(request.url);
   const requestId = searchParams.get("request") ?? "";
   const caption = (searchParams.get("caption") ?? "").trim();
+  const target = searchParams.get("video");
+  const version = searchParams.get("revision");
   if (!/^[\da-f-]{36}$/i.test(requestId) || caption.length > SHORT_VIDEO_CAPTION_MAX_LENGTH) {
     return reply(400, { error: "Invalid video request." });
   }
 
+  let replacement: { id: Id<"shortVideos">; revision: number } | undefined;
   try {
-    const existing = await ctx.runQuery(internal.shortVideos.existingUpload, { requestId });
-    if (existing) return reply(200, { id: existing });
-  } catch {
-    return reply(403, { error: "Your profile is unavailable. Sign in again and retry." });
+    if (target !== null) {
+      const revision = Number(version);
+      if (!target || target.length > 64 || !version || !/^\d+$/.test(version) || !Number.isSafeInteger(revision)) {
+        return reply(400, { error: "Invalid video revision." });
+      }
+      const current = await ctx.runQuery(internal.shortVideos.checkReplacement, { videoId: target, requestId, revision });
+      if (current.reused) return reply(200, { id: current.id });
+      replacement = { id: current.id, revision };
+    } else {
+      const existing = await ctx.runQuery(internal.shortVideos.existingUpload, { requestId });
+      if (existing) return reply(200, { id: existing });
+    }
+  } catch (error) {
+    return reply(403, { error: error instanceof ConvexError && typeof error.data === "string" ? error.data : "Your profile is unavailable. Sign in again and retry." });
   }
 
   const type = request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() ?? "";
@@ -108,25 +124,23 @@ export const uploadShortVideo = httpAction(async (ctx, request): Promise<Respons
       videoUrl: `${baseUrl}f_mp4,vc_h264,ac_aac,q_auto/${versionedPath}.mp4`,
       thumbnailUrl: `${baseUrl}so_0,c_limit,w_600/${versionedPath}.jpg`,
       duration: asset.duration,
+      ...(replacement && { replacement }),
     });
     keepAsset = !result.reused;
     return reply(result.reused ? 200 : 201, { id: result.id });
   } catch (error) {
+    if (error instanceof ConvexError && typeof error.data === "string") return reply(409, { error: error.data });
     console.error("Could not publish short video", error instanceof Error ? error.name : "Unknown error");
     return reply(502, { error: "Could not publish your video. Please try again." });
   } finally {
     if (uploaded && !keepAsset) {
-      const form = new URLSearchParams({ public_id: publicId, invalidate: "true" });
       try {
-        const response = await fetch(`${cloudinaryApi}/destroy`, {
-          method: "POST",
-          headers: { Authorization: authorization },
-          body: form,
-          redirect: "error",
-        });
-        if (!response.ok) console.error("Cloudinary video cleanup failed", publicId, response.status);
+        await destroyShortVideo(cloudName, key, secret, publicId);
       } catch {
         console.error("Cloudinary video cleanup failed", publicId);
+        await ctx.scheduler.runAfter(30_000, internal.shortVideoAssets.remove, {
+          videoUrl: `https://res.cloudinary.com/${cloudName}/video/upload/v1/${publicId}.mp4`, attempt: 1,
+        });
       }
     }
   }

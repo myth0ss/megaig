@@ -59,6 +59,13 @@ export async function queueContentScan(ctx: MutationCtx, target: Target) {
   else if (entry.status !== "hidden") await requeueScan(ctx, entry, undefined);
 }
 
+export async function discardUnreportedCase(ctx: MutationCtx, target: Target) {
+  const entry = await findCase(ctx, target);
+  if (!entry || entry.reportCount > 0) return;
+  const event = await ctx.db.query("moderationEvents").withIndex("by_case", (q) => q.eq("caseId", entry._id)).first();
+  if (!event) await ctx.db.delete(entry._id);
+}
+
 async function setContentHidden(ctx: MutationCtx, target: Target, hidden: boolean) {
   const content = await ctx.db.get(target.id);
   if (!content) return false;

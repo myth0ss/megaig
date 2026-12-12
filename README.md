@@ -53,6 +53,8 @@ In the target Convex deployment, set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KE
 
 Open **Videos → New video** to choose an MP4, MOV, or WebM file up to 60 seconds and 15 MB. The authenticated Convex HTTP action sends the file to Cloudinary, then saves the playback URL and video details in Convex. Cloudinary serves the video and thumbnail through public delivery URLs.
 
+Open **Profile → Videos** to view a user's published clips. The owner can open the menu on a video to edit its caption, replace the clip, or delete it. Updates queue a new AI scan, and removed media is cleaned up in Cloudinary.
+
 ## Automatic AI moderation
 
 Set `MODERATION_ADMIN_CLERK_IDS` in the Convex deployment to a comma-separated list of moderator Clerk user IDs. Moderators open **Profile → Moderation** to review reports, hide or restore content, and record a decision reason.

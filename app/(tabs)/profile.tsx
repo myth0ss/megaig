@@ -1,4 +1,4 @@
-import PostGrid from "@/components/PostGrid";
+import ProfileMediaSections from "@/components/ProfileMediaSections";
 import ProfilePostModal from "@/components/ProfilePostModal";
 import ProfilePhotoDialog from "@/components/ProfilePhotoDialog";
 import ProfileStats from "@/components/ProfileStats";
@@ -120,11 +120,7 @@ export default function Profile() {
           </View>
         </View>
 
-        <View style={styles.gridHeading}>
-          <Ionicons name="grid-outline" size={21} color={COLORS.primary} />
-          <Text style={styles.name}>Posts</Text>
-        </View>
-        {posts.length === 0 ? <NoPostsFound /> : <PostGrid posts={posts} onOpenPost={setSelectedPostId} />}
+        <ProfileMediaSections userId={currentUser._id} posts={posts} onOpenPost={setSelectedPostId} />
       </ScrollView>
 
       {selectedPostId && <ProfilePostModal postId={selectedPostId} onClose={closePost} />}
@@ -155,22 +151,6 @@ export default function Profile() {
         </ResponsiveDialog>
       )}
 
-    </View>
-  );
-}
-
-function NoPostsFound() {
-  return (
-    <View
-      style={{
-        paddingVertical: 40,
-        backgroundColor: COLORS.background,
-        justifyContent: "center",
-        alignItems: "center",
-      }}
-    >
-      <Ionicons name="images-outline" size={48} color={COLORS.primary} />
-      <Text style={{ fontSize: 20, color: COLORS.white }}>No posts yet</Text>
     </View>
   );
 }

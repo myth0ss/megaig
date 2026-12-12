@@ -24,6 +24,7 @@ import type * as notifications from "../notifications.js";
 import type * as posts from "../posts.js";
 import type * as profilePhoto from "../profilePhoto.js";
 import type * as profilePhotoUpload from "../profilePhotoUpload.js";
+import type * as shortVideoAssets from "../shortVideoAssets.js";
 import type * as shortVideoComments from "../shortVideoComments.js";
 import type * as shortVideos from "../shortVideos.js";
 import type * as shortVideoUpload from "../shortVideoUpload.js";
@@ -54,6 +55,7 @@ declare const fullApi: ApiFromModules<{
   posts: typeof posts;
   profilePhoto: typeof profilePhoto;
   profilePhotoUpload: typeof profilePhotoUpload;
+  shortVideoAssets: typeof shortVideoAssets;
   shortVideoComments: typeof shortVideoComments;
   shortVideos: typeof shortVideos;
   shortVideoUpload: typeof shortVideoUpload;

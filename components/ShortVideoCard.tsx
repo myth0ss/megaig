@@ -13,6 +13,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import ShareContentButton from "./ShareContentButton";
 import ReportContentButton from "./ReportContentButton";
 import ShortVideoComments from "./ShortVideoComments";
+import ShortVideoManageButton from "./ShortVideoManageButton";
 
 export type ShortVideo = NonNullable<FunctionReturnType<typeof api.shortVideos.get>>;
 
@@ -25,6 +26,7 @@ export default function ShortVideoCard({ video, active, enabled, openComments = 
   const [commentsOpen, setCommentsOpen] = useState(openComments);
   const [shareOpen, setShareOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [manageOpen, setManageOpen] = useState(false);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
@@ -51,7 +53,7 @@ export default function ShortVideoCard({ video, active, enabled, openComments = 
     <View style={styles.card}>
       <View style={styles.frame}>
         <Image source={video.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="contain" />
-        {active && <ClipPlayer videoId={video._id} url={video.videoUrl} enabled={enabled && !commentsOpen && !shareOpen && !reportOpen} />}
+        {active && <ClipPlayer key={video.videoUrl} videoId={video._id} url={video.videoUrl} enabled={enabled && !commentsOpen && !shareOpen && !reportOpen && !manageOpen} />}
       </View>
       <View style={styles.metadata}>
         <View style={styles.byline}>
@@ -77,7 +79,8 @@ export default function ShortVideoCard({ video, active, enabled, openComments = 
         <ShareContentButton target={{ kind: "video", id: video._id }} onVisibilityChange={setShareOpen} />
         <VideoAction icon={video.saved ? "bookmark" : "bookmark-outline"} label={video.saved ? "Remove saved video" : "Save video"}
           selected={video.saved} disabled={pending} onPress={() => void runAction(() => setSaved({ videoId: video._id, saved: !video.saved }))} />
-        {!video.isOwner && <ReportContentButton target={{ kind: "video", id: video._id }} onVisibilityChange={setReportOpen} />}
+        {video.isOwner ? <ShortVideoManageButton video={video} onVisibilityChange={setManageOpen} /> :
+          <ReportContentButton target={{ kind: "video", id: video._id }} onVisibilityChange={setReportOpen} />}
         <View style={styles.viewers} accessibilityLabel={`${video.viewers} ${video.viewers === 1 ? "viewer" : "viewers"}`}>
           <Ionicons name="eye-outline" color={COLORS.grey} size={17} />
           <Text numberOfLines={1} style={styles.count}>{compact(video.viewers)}</Text>

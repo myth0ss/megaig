@@ -21,7 +21,7 @@ export const getNotifications = query({
             notification.commentId ? ctx.db.get(notification.commentId) : null,
         ]);
         if (!sender) return null;
-        if (post?.moderationHidden || video?.moderationHidden) return null;
+        if (post?.moderationHidden || video?.moderationHidden || (notification.shortVideoId && !video)) return null;
 
         return {
           ...notification,
