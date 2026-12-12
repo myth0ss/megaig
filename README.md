@@ -1,23 +1,3 @@
-<h1 align="center">✨ Spotlight – Real‑Time Social Media App 🚀</h1>
-
-![Demo App](/assets/images/screenshot-for-readme.png)
-
-Welcome to **Spotlight**!  
-In this one‑stop tutorial you’ll build a production‑ready **real‑time social network** that runs on **iOS, Android, and the web**—all with **React Native + Expo**, **Convex**, and **Clerk**.
-
----
-
-## 🎯 What You'll Build
-
-This isn’t a UI demo—Spotlight is a **full‑stack, real‑time** social platform.
-
-✅ Works on **physical devices & simulators** (Android / iOS)  
-✅ Everything updates **instantly** across users (likes, follows, comments)  
-✅ No native Swift / Kotlin required—just JavaScript & TypeScript  
-✅ From ZERO → to HERO in **one video**
-
----
-
 ## 🧑‍🍳 App Features Overview
 
 - 🔐 **Google Auth** via Clerk (seamless one‑tap login)
