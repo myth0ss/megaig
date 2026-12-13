@@ -16,6 +16,20 @@ export const styles = StyleSheet.create({
     borderBottomWidth: 0.5,
     borderBottomColor: COLORS.surface,
   },
+  headerWithBack: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 52,
+    paddingVertical: 0,
+    paddingLeft: 4,
+    gap: 4,
+  },
+  backButton: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   headerTitle: {
     fontSize: 24,
     fontFamily: "JetBrainsMono-Medium",

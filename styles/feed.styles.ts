@@ -86,6 +86,27 @@ export const styles = StyleSheet.create({
     paddingHorizontal: 16,
     minHeight: 60,
   },
+  headerCompact: {
+    minHeight: 52,
+    paddingHorizontal: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.surfaceLight,
+  },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  activityDot: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: COLORS.background,
+    backgroundColor: COLORS.like,
+  },
   headerTitle: {
     fontSize: 22,
     fontFamily: "JetBrainsMono-Medium",
@@ -140,6 +161,14 @@ export const styles = StyleSheet.create({
     borderColor: COLORS.surfaceLight,
     backgroundColor: COLORS.surface,
     overflow: "hidden",
+  },
+  postFullWidth: {
+    marginHorizontal: 0,
+    marginBottom: 12,
+    borderRadius: 0,
+    borderWidth: 0,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    backgroundColor: COLORS.background,
   },
   postHeader: {
     flexDirection: "row",

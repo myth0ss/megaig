@@ -1,15 +1,17 @@
 import { Loader } from "@/components/Loader";
 import Notification from "@/components/Notification";
-import { COLORS } from "@/constants/theme";
+import { COLORS, WEB_SIDEBAR_MIN_WIDTH } from "@/constants/theme";
 import { api } from "@/convex/_generated/api";
 import { styles } from "@/styles/notifications.styles";
 import { Ionicons } from "@expo/vector-icons";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
-import { useFocusEffect } from "expo-router";
+import { Link, useFocusEffect } from "expo-router";
 import { useCallback } from "react";
-import { FlatList, Text, View } from "react-native";
+import { FlatList, Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
 
 export default function Notifications() {
+  const { width } = useWindowDimensions();
+  const showBackButton = Platform.OS !== "web" || width < WEB_SIDEBAR_MIN_WIDTH;
   const { isAuthenticated } = useConvexAuth();
   const notifications = useQuery(api.notifications.getNotifications, isAuthenticated ? {} : "skip");
   const markAllRead = useMutation(api.notifications.markAllRead);
@@ -21,8 +23,15 @@ export default function Notifications() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Activity</Text>
+      <View style={[styles.header, showBackButton && styles.headerWithBack]}>
+        {showBackButton && (
+          <Link href="/(tabs)" asChild>
+            <Pressable accessibilityLabel="Back to Home" style={styles.backButton}>
+              <Ionicons name="chevron-back" size={26} color={COLORS.white} />
+            </Pressable>
+          </Link>
+        )}
+        <Text accessibilityRole="header" style={styles.headerTitle}>Activity</Text>
       </View>
 
       {notifications === undefined ? <Loader /> : <FlatList

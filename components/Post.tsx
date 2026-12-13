@@ -17,7 +17,7 @@ import ReportContentButton from "./ReportContentButton";
 
 type PostCard = NonNullable<FunctionReturnType<typeof api.posts.getPost>>;
 
-export default function Post({ post }: { post: PostCard }) {
+export default function Post({ post, fullWidth = false }: { post: PostCard; fullWidth?: boolean }) {
   const [showPostDetails, setShowPostDetails] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
   const [error, setError] = useState("");
@@ -53,7 +53,7 @@ export default function Post({ post }: { post: PostCard }) {
   };
 
   return (
-    <View style={styles.post}>
+    <View style={[styles.post, fullWidth && styles.postFullWidth]}>
       <View style={styles.postHeader}>
         <Link href={post.isOwner ? "/(tabs)/profile" : { pathname: "/user/[id]", params: { id: post.author._id } }} asChild>
           <Pressable style={styles.postHeaderLeft}>
