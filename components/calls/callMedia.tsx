@@ -76,15 +76,96 @@ export function CallAudio({ stream, element }: { stream: MediaStream; element: H
   </>;
 }
 
-export function CallVideo({ stream, local, track }: { stream: MediaStream; local?: boolean; track?: MediaStreamTrack }) {
+type CallVideoProps = { stream: MediaStream; local?: boolean; track?: MediaStreamTrack };
+
+export function CallVideo(props: CallVideoProps) {
+  const track = props.track ?? props.stream.getVideoTracks()[0];
+  const appleMobile = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+  return appleMobile && track && typeof Worker === "function" &&
+    typeof HTMLCanvasElement.prototype.transferControlToOffscreen === "function"
+    ? <CallCanvas key={track.id} {...props} track={track} />
+    : <InlineCallVideo {...props} />;
+}
+
+function CallCanvas({ stream, track, local }: CallVideoProps & { track: MediaStreamTrack }) {
+  const holder = useRef<HTMLDivElement>(null);
+  const [fallback, setFallback] = useState(false);
+  useEffect(() => {
+    const root = holder.current;
+    if (!root) return;
+    const canvas = document.createElement("canvas");
+    canvas.style.cssText = `width:100%;height:100%;display:block;object-fit:${local ? "cover" : "contain"};`;
+    if (local) canvas.style.transform = "scaleX(-1)";
+    root.appendChild(canvas);
+    let worker: Worker;
+    try {
+      worker = new Worker("/call-video-worker.js");
+    } catch {
+      canvas.remove();
+      setFallback(true);
+      return;
+    }
+    let handedOff = false;
+    let stopped = false;
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      clearTimeout(timeout);
+      if (handedOff) {
+        worker.postMessage("stop");
+        setTimeout(() => worker.terminate(), 500);
+      } else {
+        worker.terminate();
+      }
+      canvas.remove();
+    };
+    const useFallback = () => {
+      if (stopped) return;
+      stop();
+      setFallback(true);
+    };
+    let timeout = setTimeout(useFallback, 4000);
+    worker.onerror = useFallback;
+    worker.onmessage = ({ data }) => {
+      if (stopped) return;
+      if (data === "unavailable") return useFallback();
+      if (data === "started") {
+        clearTimeout(timeout);
+        timeout = setTimeout(useFallback, 12_000);
+      }
+      if (data === "rendering") clearTimeout(timeout);
+      if (data !== "ready") return;
+      // The call owns the real track. The renderer can transfer and stop its clone independently.
+      const copy = track.clone();
+      try {
+        const surface = canvas.transferControlToOffscreen();
+        worker.postMessage({ track: copy, canvas: surface }, [copy as unknown as Transferable, surface]);
+        handedOff = true;
+      } catch {
+        copy.stop();
+        useFallback();
+      }
+    };
+    return stop;
+  }, [local, track]);
+
+  if (fallback) return <InlineCallVideo stream={stream} track={track} local={local} />;
+  return <div ref={holder} role="img" aria-label={local ? "Your camera" : "Video from the other person"}
+    style={{ position: "absolute", inset: 0 }} />;
+}
+
+function InlineCallVideo({ stream, local, track }: CallVideoProps) {
   const ref = useRef<HTMLVideoElement>(null);
   const [needsPlay, setNeedsPlay] = useState(false);
+  const [fullscreenRequired, setFullscreenRequired] = useState(false);
   useEffect(() => {
     const video = ref.current;
     if (!video) return;
     let attached = true;
+    let fullscreenDenied = false;
     const play = () => {
-      if (video.paused && !document.hidden) void video.play().then(
+      if (video.paused && !document.hidden && !fullscreenDenied) void video.play().then(
         () => { if (attached) setNeedsPlay(false); },
         () => { if (attached) setNeedsPlay(true); },
       );
@@ -92,13 +173,22 @@ export function CallVideo({ stream, local, track }: { stream: MediaStream; local
     video.defaultMuted = true;
     video.muted = true;
     video.setAttribute("webkit-playsinline", "");
+    const keepInline = () => {
+      fullscreenDenied = true;
+      video.autoplay = false;
+      video.pause();
+      (video as HTMLVideoElement & { webkitExitFullscreen?: () => void }).webkitExitFullscreen?.();
+      setFullscreenRequired(true);
+    };
     video.srcObject = new MediaStream(track ? [track] : stream.getVideoTracks());
+    video.addEventListener("webkitbeginfullscreen", keepInline);
     video.addEventListener("loadedmetadata", play);
     document.addEventListener("visibilitychange", play);
     play();
     return () => {
       attached = false;
       video.removeEventListener("loadedmetadata", play);
+      video.removeEventListener("webkitbeginfullscreen", keepInline);
       document.removeEventListener("visibilitychange", play);
       video.pause();
       video.srcObject = null;
@@ -107,10 +197,12 @@ export function CallVideo({ stream, local, track }: { stream: MediaStream; local
 
   return <View style={StyleSheet.absoluteFill}>
     {createElement("video", {
-      ref, muted: true, autoPlay: true, playsInline: true, controls: false, "aria-label": local ? "Your camera" : "Video from the other person",
-      style: { width: "100%", height: "100%", objectFit: local ? "cover" : "contain", display: "block", transform: local ? "scaleX(-1)" : undefined },
+      ref, muted: true, autoPlay: true, playsInline: true, controls: false, disablePictureInPicture: true, disableRemotePlayback: true,
+      "aria-label": local ? "Your camera" : "Video from the other person",
+      style: { width: "100%", height: "100%", objectFit: local ? "cover" : "contain", display: "block", pointerEvents: "none", transform: local ? "scaleX(-1)" : undefined },
     })}
-    {needsPlay && <Pressable accessibilityRole="button" style={styles.play} onPress={() => {
+    {fullscreenRequired ? !local && <View style={styles.play}><Text style={styles.label}>Open MegaIG directly in Safari to view the call inline.</Text></View>
+      : needsPlay && <Pressable accessibilityRole="button" style={styles.play} onPress={() => {
       void ref.current?.play().then(() => setNeedsPlay(false)).catch(() => {});
     }}><Text style={styles.label}>{local ? "Play preview" : "Play video"}</Text></Pressable>}
   </View>;
