@@ -11,7 +11,7 @@ import { Image } from "expo-image";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import VideoCallRoom from "./VideoCallRoom";
-import { callAvailabilityError } from "./callMedia";
+import { callAvailabilityError, prepareCallAudio } from "./callMedia";
 
 type LiveCall = NonNullable<FunctionReturnType<typeof api.videoCalls.current>>;
 type CallControl = { start: (threadId: Id<"directThreads">) => Promise<void> };
@@ -50,6 +50,16 @@ export default function VideoCallsProvider({ children }: { children: ReactNode }
   const [error, setError] = useState("");
   const [blocked, setBlocked] = useState<string | null>(null);
   const suppress = useRef<Id<"videoCalls"> | null>(null);
+  const callAudio = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => () => {
+    const audio = callAudio.current;
+    if (!audio) return;
+    audio.pause();
+    audio.srcObject = null;
+    audio.remove();
+    callAudio.current = null;
+  }, []);
 
   useEffect(() => {
     if (active && active.id !== lastCall?.id) {
@@ -119,6 +129,7 @@ export default function VideoCallsProvider({ children }: { children: ReactNode }
         setBlocked(unavailable);
         return;
       }
+      callAudio.current = prepareCallAudio(callAudio.current);
       await start({ threadId, device });
     } }}>
       {children}
@@ -136,7 +147,10 @@ export default function VideoCallsProvider({ children }: { children: ReactNode }
               <Text style={styles.buttonText}>{active.role === "callee" ? "Decline" : "Cancel call"}</Text>
             </Pressable>
             {active.role === "callee" && (incomingBlocked ? browserButton : <Pressable accessibilityRole="button" style={[styles.button, styles.answer]} disabled={pending}
-              onPress={() => void perform(() => accept({ callId: active.id, device }))}>
+              onPress={() => void perform(() => {
+                callAudio.current = prepareCallAudio(callAudio.current);
+                return accept({ callId: active.id, device });
+              })}>
               <Ionicons name="videocam" size={20} color={COLORS.background} />
               <Text style={styles.buttonText}>Answer</Text>
             </Pressable>)}
@@ -144,7 +158,7 @@ export default function VideoCallsProvider({ children }: { children: ReactNode }
         </View>
       </ResponsiveDialog>}
       {active?.status === "active" && <VideoCallRoom key={active.id} callId={active.id} peer={active.peer} role={active.role}
-        device={device} ending={pending} endError={error} onEnd={() => endCall(active.id)} />}
+        device={device} ending={pending} endError={error} onEnd={() => endCall(active.id)} audio={callAudio.current} />}
       {notice && lastCall && <ResponsiveDialog title={notice} close={() => setLastCall(null)}>
         <View style={styles.call}>
           <Text style={styles.status}>@{lastCall.peer.username}</Text>

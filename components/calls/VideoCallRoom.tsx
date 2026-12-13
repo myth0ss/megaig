@@ -7,7 +7,7 @@ import { Image } from "expo-image";
 import { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { CallVideo, callAvailabilityError, openCallMedia } from "./callMedia";
+import { CallAudio, CallVideo, callAvailabilityError, openCallMedia } from "./callMedia";
 import { createPeerSession } from "./peerSession";
 
 function describeMediaError(error: unknown) {
@@ -31,7 +31,7 @@ function describeMediaError(error: unknown) {
   }
 }
 
-export default function VideoCallRoom({ callId, device, role, peer, ending, endError, onEnd }: {
+export default function VideoCallRoom({ callId, device, role, peer, ending, endError, onEnd, audio }: {
   callId: Id<"videoCalls">;
   device: string;
   role: "caller" | "callee";
@@ -39,13 +39,14 @@ export default function VideoCallRoom({ callId, device, role, peer, ending, endE
   ending: boolean;
   endError: string;
   onEnd: () => void;
+  audio: HTMLAudioElement | null;
 }) {
   const getIce = useAction(api.videoCallIce.configuration);
   const sendSignal = useMutation(api.videoCalls.sendSignal);
   const signals = useQuery(api.videoCalls.signals, { callId, device });
   const session = useRef<ReturnType<typeof createPeerSession> | null>(null);
   const [local, setLocal] = useState<MediaStream | null>(null);
-  const [remote, setRemote] = useState<MediaStream | null>(null);
+  const [remote, setRemote] = useState<{ stream: MediaStream; video?: MediaStreamTrack; hasAudio: boolean } | null>(null);
   const [phase, setPhase] = useState<"connecting" | "connected" | "reconnecting">("connecting");
   const [muted, setMuted] = useState(false);
   const [camera, setCamera] = useState(true);
@@ -82,9 +83,10 @@ export default function VideoCallRoom({ callId, device, role, peer, ending, endE
       setupStage = "connection";
       connection = media.connect({ iceServers: ice.iceServers });
       engine = createPeerSession({
-        peer: connection, local: media.stream, role,
+        peer: connection, local: media.stream, remoteStream: media.remoteStream, role,
         send: (round, payload) => sendSignal({ callId, device, round, payload }),
-        onRemote: setRemote, onState: setPhase,
+        onRemote: (stream) => setRemote({ stream, video: stream.getVideoTracks()[0], hasAudio: stream.getAudioTracks().length > 0 }),
+        onState: setPhase,
         onFailure: () => {
           stop();
           setLocal(null);
@@ -130,7 +132,8 @@ export default function VideoCallRoom({ callId, device, role, peer, ending, endE
           </Text>
         </View>
         <View style={styles.stage}>
-          {remote ? <CallVideo stream={remote} /> : <Image source={peer.image} style={styles.avatar} />}
+          {remote?.video ? <CallVideo stream={remote.stream} track={remote.video} /> : <Image source={peer.image} style={styles.avatar} />}
+          {remote?.hasAudio && <CallAudio stream={remote.stream} element={audio} />}
           {local && <View style={styles.preview}>
             {camera ? <CallVideo stream={local} local /> : <Ionicons name="videocam-off-outline" size={27} color={COLORS.grey} />}
           </View>}

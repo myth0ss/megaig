@@ -5,9 +5,10 @@ type Payload = FunctionArgs<typeof api.videoCalls.sendSignal>["payload"];
 type Signal = FunctionReturnType<typeof api.videoCalls.signals>[number];
 type Connection = "connecting" | "connected" | "reconnecting";
 
-export function createPeerSession({ peer, local, role, send, onRemote, onState, onFailure }: {
+export function createPeerSession({ peer, local, remoteStream, role, send, onRemote, onState, onFailure }: {
   peer: RTCPeerConnection;
   local: MediaStream;
+  remoteStream?: MediaStream;
   role: "caller" | "callee";
   send: (round: number, payload: Payload) => Promise<unknown>;
   onRemote: (stream: MediaStream) => void;
@@ -101,7 +102,14 @@ export function createPeerSession({ peer, local, role, send, onRemote, onState, 
 
   peer.addEventListener("icecandidate", onCandidate);
   peer.addEventListener("track", (event) => {
-    if (!stopped && event.streams[0]) onRemote(event.streams[0]);
+    if (stopped) return;
+    if (remoteStream) {
+      for (const track of remoteStream.getTracks()) {
+        if (track.kind === event.track.kind && track !== event.track) remoteStream.removeTrack(track);
+      }
+      remoteStream.addTrack(event.track);
+      onRemote(remoteStream);
+    } else if (event.streams[0]) onRemote(event.streams[0]);
   });
   peer.addEventListener("connectionstatechange", connectionChanged);
   peer.addEventListener("iceconnectionstatechange", connectionChanged);

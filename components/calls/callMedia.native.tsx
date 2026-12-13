@@ -23,8 +23,17 @@ export async function openCallMedia() {
   const stream = await library.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user", width: 640, height: 480, frameRate: 24 } });
   return {
     stream: stream as unknown as MediaStream,
+    remoteStream: undefined,
     connect: (options: RTCConfiguration) => new library.RTCPeerConnection(options as ConstructorParameters<typeof library.RTCPeerConnection>[0]) as unknown as RTCPeerConnection,
   };
+}
+
+export function prepareCallAudio(_existing: HTMLAudioElement | null) {
+  return null;
+}
+
+export function CallAudio(_props: { stream: MediaStream; element: HTMLAudioElement | null }) {
+  return null;
 }
 
 export function CallVideo({ stream, local }: { stream: MediaStream; local?: boolean }) {
