@@ -1,5 +1,6 @@
 let source;
 let reader;
+let portraitPreview = false;
 
 self.onmessage = async ({ data }) => {
   if (data === "stop") {
@@ -9,6 +10,8 @@ self.onmessage = async ({ data }) => {
     return;
   }
 
+  portraitPreview = data.portraitPreview;
+  if (!data.track) return;
   source = data.track;
   const canvas = data.canvas;
   try {
@@ -22,13 +25,19 @@ self.onmessage = async ({ data }) => {
       if (done) break;
       try {
         const scale = Math.min(1, 720 / Math.max(frame.displayWidth, frame.displayHeight));
-        const width = Math.max(1, Math.round(frame.displayWidth * scale));
-        const height = Math.max(1, Math.round(frame.displayHeight * scale));
+        const drawWidth = Math.max(1, Math.round(frame.displayWidth * scale));
+        const drawHeight = Math.max(1, Math.round(frame.displayHeight * scale));
+        // Some iPhones hand the portrait self-view a sideways sensor frame without rotation metadata.
+        const needsRotation = portraitPreview && !frame.rotation && drawWidth > drawHeight;
+        const width = needsRotation ? drawHeight : drawWidth;
+        const height = needsRotation ? drawWidth : drawHeight;
         if (canvas.width !== width || canvas.height !== height) {
           canvas.width = width;
           canvas.height = height;
         }
-        context.drawImage(frame, 0, 0, width, height);
+        if (needsRotation) context.setTransform(0, 1, -1, 0, width, 0);
+        else context.resetTransform();
+        context.drawImage(frame, 0, 0, drawWidth, drawHeight);
         if (!rendered) {
           rendered = true;
           self.postMessage("rendering");

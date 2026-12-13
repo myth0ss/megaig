@@ -94,13 +94,17 @@ function CallCanvas({ stream, track, local }: CallVideoProps & { track: MediaStr
   useEffect(() => {
     const root = holder.current;
     if (!root) return;
+    const orientation = window.matchMedia("(orientation: portrait)");
+    const facing = track.getSettings().facingMode;
+    const frontPreview = local && (!facing || facing === "user");
+    const isPortraitPreview = () => Boolean(frontPreview && orientation.matches);
     const canvas = document.createElement("canvas");
     canvas.style.cssText = `width:100%;height:100%;display:block;object-fit:${local ? "cover" : "contain"};`;
     if (local) canvas.style.transform = "scaleX(-1)";
     root.appendChild(canvas);
     let worker: Worker;
     try {
-      worker = new Worker("/call-video-worker.js");
+      worker = new Worker("/call-video-worker.js?v=2");
     } catch {
       canvas.remove();
       setFallback(true);
@@ -108,10 +112,14 @@ function CallCanvas({ stream, track, local }: CallVideoProps & { track: MediaStr
     }
     let handedOff = false;
     let stopped = false;
+    const updateOrientation = () => {
+      if (handedOff && !stopped) worker.postMessage({ portraitPreview: isPortraitPreview() });
+    };
     const stop = () => {
       if (stopped) return;
       stopped = true;
       clearTimeout(timeout);
+      orientation.removeEventListener("change", updateOrientation);
       if (handedOff) {
         worker.postMessage("stop");
         setTimeout(() => worker.terminate(), 500);
@@ -140,8 +148,9 @@ function CallCanvas({ stream, track, local }: CallVideoProps & { track: MediaStr
       const copy = track.clone();
       try {
         const surface = canvas.transferControlToOffscreen();
-        worker.postMessage({ track: copy, canvas: surface }, [copy as unknown as Transferable, surface]);
+        worker.postMessage({ track: copy, canvas: surface, portraitPreview: isPortraitPreview() }, [copy as unknown as Transferable, surface]);
         handedOff = true;
+        if (frontPreview) orientation.addEventListener("change", updateOrientation);
       } catch {
         copy.stop();
         useFallback();
