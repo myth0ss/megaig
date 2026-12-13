@@ -9,12 +9,23 @@ import { ConvexError } from "convex/values";
 import { randomUUID } from "expo-crypto";
 import { Image } from "expo-image";
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import VideoCallRoom from "./VideoCallRoom";
+import { callAvailabilityError } from "./callMedia";
 
 type LiveCall = NonNullable<FunctionReturnType<typeof api.videoCalls.current>>;
 type CallControl = { start: (threadId: Id<"directThreads">) => Promise<void> };
 const CallsContext = createContext<CallControl | null>(null);
+
+function browserMessagesUrl() {
+  if (Platform.OS === "web" || !process.env.EXPO_PUBLIC_WEB_APP_URL) return null;
+  try {
+    const url = new URL("/messages", process.env.EXPO_PUBLIC_WEB_APP_URL);
+    return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+}
 
 export function useVideoCalls() {
   const control = useContext(CallsContext);
@@ -37,6 +48,7 @@ export default function VideoCallsProvider({ children }: { children: ReactNode }
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const [error, setError] = useState("");
+  const [blocked, setBlocked] = useState<string | null>(null);
   const suppress = useRef<Id<"videoCalls"> | null>(null);
 
   useEffect(() => {
@@ -81,10 +93,32 @@ export default function VideoCallsProvider({ children }: { children: ReactNode }
 
   const notice = lastCall && suppress.current !== lastCall.id && !active && lastCall.role === "caller"
     ? status === "missed" ? "No answer" : status === "declined" ? "Call declined" : null : null;
+  const incomingBlocked = active?.status === "ringing" && active.role === "callee" ? callAvailabilityError() : null;
+  const webUrl = browserMessagesUrl();
+  const openBrowser = async () => {
+    if (!webUrl) return;
+    try {
+      await Linking.openURL(webUrl);
+      setBlocked(null);
+    } catch {
+      setError("Could not open MegaIG in your browser.");
+    }
+  };
+  const browserButton = webUrl && (
+    <Pressable accessibilityRole="button" style={[styles.button, styles.answer]} onPress={() => void openBrowser()}>
+      <Ionicons name="open-outline" size={20} color={COLORS.background} />
+      <Text style={styles.buttonText}>Open in browser</Text>
+    </Pressable>
+  );
 
   return (
     <CallsContext.Provider value={{ start: async (threadId) => {
-      if (!secureOrigin) throw new ConvexError("Open MegaIG over HTTPS or localhost to make a video call.");
+      const unavailable = callAvailabilityError();
+      if (unavailable) {
+        setError("");
+        setBlocked(unavailable);
+        return;
+      }
       await start({ threadId, device });
     } }}>
       {children}
@@ -94,17 +128,18 @@ export default function VideoCallsProvider({ children }: { children: ReactNode }
           <Image source={active.peer.image} style={styles.avatar} />
           <Text style={styles.name}>@{active.peer.username}</Text>
           {active.role === "caller" && <Text accessibilityRole="alert" style={styles.status}>Ringing…</Text>}
+          {!!incomingBlocked && <Text accessibilityRole="alert" style={styles.status}>{incomingBlocked}</Text>}
           {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
           <View style={styles.buttons}>
             <Pressable accessibilityRole="button" style={[styles.button, styles.end]} disabled={pending} onPress={() => endCall(active.id)}>
               <Ionicons name="call" size={20} color={COLORS.background} />
               <Text style={styles.buttonText}>{active.role === "callee" ? "Decline" : "Cancel call"}</Text>
             </Pressable>
-            {active.role === "callee" && <Pressable accessibilityRole="button" style={[styles.button, styles.answer]} disabled={pending}
+            {active.role === "callee" && (incomingBlocked ? browserButton : <Pressable accessibilityRole="button" style={[styles.button, styles.answer]} disabled={pending}
               onPress={() => void perform(() => accept({ callId: active.id, device }))}>
               <Ionicons name="videocam" size={20} color={COLORS.background} />
               <Text style={styles.buttonText}>Answer</Text>
-            </Pressable>}
+            </Pressable>)}
           </View>
         </View>
       </ResponsiveDialog>}
@@ -116,6 +151,13 @@ export default function VideoCallsProvider({ children }: { children: ReactNode }
           <Pressable accessibilityRole="button" style={[styles.button, styles.answer]} onPress={() => setLastCall(null)}>
             <Text style={styles.buttonText}>Done</Text>
           </Pressable>
+        </View>
+      </ResponsiveDialog>}
+      {blocked && !active && <ResponsiveDialog title="Video call unavailable" close={() => setBlocked(null)}>
+        <View style={styles.call}>
+          <Text style={styles.status}>{blocked}</Text>
+          {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+          {browserButton}
         </View>
       </ResponsiveDialog>}
     </CallsContext.Provider>

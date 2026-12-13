@@ -67,7 +67,9 @@ MegaIG automatically hides content when the explicit imagery or caption toxicity
 
 Open an existing conversation in **Messages** and select the camera icon. The recipient can answer or decline while MegaIG is open. The call supports mic mute, camera off, ending the call, and reconnecting. Convex sends call invitations and short-lived WebRTC signals. The chat stores call outcomes. WebRTC carries the live audio and video.
 
-Both devices can use separate Wi-Fi networks with internet access. On web, both can open the same HTTPS preview or each can run the app on its own `localhost` with the same Clerk and Convex test environment. Use two different accounts. On Android and iOS, use a [development build](https://docs.expo.dev/develop/development-builds/introduction/) containing `react-native-webrtc`. Expo Go can run the other screens.
+Both devices can use separate Wi-Fi networks with internet access. On web, both can open the same HTTPS deployment or each can run the app on its own `localhost` with the same Clerk and Convex environment. Use two different accounts.
+
+For in-app calling on Android or iOS, install a [development build](https://docs.expo.dev/develop/development-builds/introduction/) containing `react-native-webrtc`, then start Metro with `npx expo start --dev-client`. Expo Go lacks that native module. Set `EXPO_PUBLIC_WEB_APP_URL` to the HTTPS origin of MegaIG's web build and restart Metro to show **Open in browser** on unsupported phones. Sign in to the same MegaIG account in the browser, open **Messages**, and allow camera and microphone access when calling.
 
 STUN is available by default for direct connections. Configure a public TURN relay in the target Convex deployment to support networks that block direct media. Choose one of the following configurations.
 

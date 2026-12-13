@@ -7,8 +7,29 @@ import { Image } from "expo-image";
 import { useEffect, useRef, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { CallVideo, openCallMedia } from "./callMedia";
+import { CallVideo, callAvailabilityError, openCallMedia } from "./callMedia";
 import { createPeerSession } from "./peerSession";
+
+function describeMediaError(error: unknown) {
+  const unavailable = callAvailabilityError();
+  if (unavailable) return unavailable;
+  const name = typeof error === "object" && error !== null && "name" in error ? error.name : null;
+  switch (name) {
+    case "NotAllowedError":
+    case "PermissionDeniedError":
+    case "SecurityError":
+      return "Allow camera and microphone access in your device or browser settings, then call again.";
+    case "NotFoundError":
+    case "DevicesNotFoundError":
+    case "OverconstrainedError":
+      return "No usable camera or microphone was found. Check your devices and call again.";
+    case "NotReadableError":
+    case "TrackStartError":
+      return "Close other apps using your camera or microphone, then call again.";
+    default:
+      return "Could not start your camera or microphone. Check your device and try again.";
+  }
+}
 
 export default function VideoCallRoom({ callId, device, role, peer, ending, endError, onEnd }: {
   callId: Id<"videoCalls">;
@@ -35,6 +56,7 @@ export default function VideoCallRoom({ callId, device, role, peer, ending, endE
     let streams: MediaStream | undefined;
     let connection: RTCPeerConnection | undefined;
     let engine: ReturnType<typeof createPeerSession> | undefined;
+    let setupStage: "relay" | "media" | "connection" = "relay";
     const stop = () => {
       if (engine) engine.close();
       else {
@@ -46,9 +68,18 @@ export default function VideoCallRoom({ callId, device, role, peer, ending, endE
     async function connect() {
       const ice = await getIce({ callId, device });
       if (cancelled) return;
+      setupStage = "media";
       const media = await openCallMedia();
       streams = media.stream;
       if (cancelled) return stop();
+      if (!streams.getAudioTracks().length || !streams.getVideoTracks().length) {
+        stop();
+        setMediaError(streams.getAudioTracks().length
+          ? "Your camera is unavailable. Check camera access, then call again."
+          : "Your microphone is unavailable. Check microphone access, then call again.");
+        return;
+      }
+      setupStage = "connection";
       connection = media.connect({ iceServers: ice.iceServers });
       engine = createPeerSession({
         peer: connection, local: media.stream, role,
@@ -68,10 +99,9 @@ export default function VideoCallRoom({ callId, device, role, peer, ending, endE
     void connect().catch((error: unknown) => {
       stop();
       if (cancelled) return;
-      setMediaError(error instanceof Error && error.name === "NotAllowedError" ? "Allow camera and microphone access, then call again." :
-        error instanceof Error && error.name === "NotFoundError" ? "Connect a camera and microphone, then call again." :
-        error instanceof Error && (error.message.startsWith("Open MegaIG") || error.message.startsWith("This browser")) ? error.message :
-        "Could not start your camera or microphone. Check your device and try again.");
+      setMediaError(setupStage === "media" ? describeMediaError(error)
+        : setupStage === "relay" ? "Could not load the call connection settings. Hang up and try again."
+        : "Could not connect the call. Hang up and try again.");
     });
     return () => { cancelled = true; stop(); };
   }, [callId, device, getIce, role, sendSignal]);

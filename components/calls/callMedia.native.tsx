@@ -1,12 +1,23 @@
-import { StyleSheet } from "react-native";
+import Constants, { ExecutionEnvironment } from "expo-constants";
+import { NativeModules, StyleSheet } from "react-native";
 
 let rtc: typeof import("react-native-webrtc") | undefined;
+const nativeUnavailable = "This build of MegaIG has no native calling support. Use the MegaIG development build or open MegaIG in your browser.";
+
+export function callAvailabilityError() {
+  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) {
+    return "Expo Go does not have the WebRTC module for camera and microphone calls. Open MegaIG in your browser or install the MegaIG development build.";
+  }
+  return NativeModules.WebRTCModule ? null : nativeUnavailable;
+}
 
 export async function openCallMedia() {
+  const unavailable = callAvailabilityError();
+  if (unavailable) throw new Error(unavailable);
   try {
     rtc ??= await import("react-native-webrtc");
   } catch {
-    throw new Error("Open MegaIG in its development build to use video calls.");
+    throw new Error(nativeUnavailable);
   }
   const library = rtc;
   const stream = await library.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user", width: 640, height: 480, frameRate: 24 } });

@@ -1,12 +1,20 @@
 import { createElement, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-export async function openCallMedia() {
-  if (!globalThis.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-    throw new Error("Open MegaIG over HTTPS or localhost to use your camera and microphone.");
+export function callAvailabilityError() {
+  if (!globalThis.isSecureContext) {
+    return "Open MegaIG over HTTPS or localhost to use your camera and microphone.";
   }
-  if (!globalThis.RTCPeerConnection) throw new Error("This browser does not support video calls.");
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } } });
+  if (!globalThis.RTCPeerConnection || !globalThis.navigator?.mediaDevices?.getUserMedia) {
+    return "This browser does not support video calls.";
+  }
+  return null;
+}
+
+export async function openCallMedia() {
+  const unavailable = callAvailabilityError();
+  if (unavailable) throw new Error(unavailable);
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 24 } } });
   return { stream, connect: (options: RTCConfiguration) => new RTCPeerConnection(options) };
 }
 
