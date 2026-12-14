@@ -9,13 +9,14 @@ import { Image } from "expo-image";
 import { Link } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { ComponentProps, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import ShareContentButton from "./ShareContentButton";
 import ReportContentButton from "./ReportContentButton";
 import ShortVideoComments from "./ShortVideoComments";
 import ShortVideoManageButton from "./ShortVideoManageButton";
 
 export type ShortVideo = NonNullable<FunctionReturnType<typeof api.shortVideos.get>>;
+const PLAYBACK_RETRY_DELAYS_MS = [2_000, 5_000, 10_000];
 
 export default function ShortVideoCard({ video, active, enabled, openComments = false }: {
   video: ShortVideo;
@@ -52,8 +53,9 @@ export default function ShortVideoCard({ video, active, enabled, openComments = 
   return (
     <View style={styles.card}>
       <View style={styles.frame}>
-        <Image source={video.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="contain" />
-        {active && <ClipPlayer key={video.videoUrl} videoId={video._id} url={video.videoUrl} enabled={enabled && !commentsOpen && !shareOpen && !reportOpen && !manageOpen} />}
+        {active ? <ClipPlayer key={video.videoUrl} videoId={video._id} url={video.videoUrl} thumbnailUrl={video.thumbnailUrl}
+          enabled={enabled && !commentsOpen && !shareOpen && !reportOpen && !manageOpen} /> :
+          <Image source={video.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="contain" />}
       </View>
       <View style={styles.metadata}>
         <View style={styles.byline}>
@@ -112,9 +114,43 @@ function VideoAction({ icon, label, count, selected, disabled, onPress }: {
   );
 }
 
-function ClipPlayer({ videoId, url, enabled }: { videoId: Id<"shortVideos">; url: string; enabled: boolean }) {
+function ClipPlayer({ videoId, url, thumbnailUrl, enabled }: {
+  videoId: Id<"shortVideos">; url: string; thumbnailUrl: string | null; enabled: boolean;
+}) {
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!failed || !enabled || attempt >= PLAYBACK_RETRY_DELAYS_MS.length) return;
+    const timer = setTimeout(() => {
+      setAttempt((current) => current + 1);
+      setFailed(false);
+    }, PLAYBACK_RETRY_DELAYS_MS[attempt]);
+    return () => clearTimeout(timer);
+  }, [attempt, enabled, failed]);
+
+  if (failed) return (
+    <View style={styles.playbackStatus}>
+      <Image source={thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="contain" />
+      <Text style={styles.playbackMessage}>{attempt < PLAYBACK_RETRY_DELAYS_MS.length ? "Preparing video…" : "Could not play this video."}</Text>
+      {attempt >= PLAYBACK_RETRY_DELAYS_MS.length && <Pressable accessibilityRole="button" accessibilityLabel="Retry video"
+        style={styles.retryButton} onPress={() => { setAttempt((current) => current + 1); setFailed(false); }}>
+        <Text style={styles.retryLabel}>Retry</Text>
+      </Pressable>}
+    </View>
+  );
+
+  const source = attempt === 0 ? url : `${url}${url.includes("?") ? "&" : "?"}retry=${attempt}`;
+  return <PlaybackAttempt key={attempt} videoId={videoId} url={source} thumbnailUrl={thumbnailUrl} enabled={enabled}
+    onError={() => setFailed(true)} />;
+}
+
+function PlaybackAttempt({ videoId, url, thumbnailUrl, enabled, onError }: {
+  videoId: Id<"shortVideos">; url: string; thumbnailUrl: string | null; enabled: boolean; onError: () => void;
+}) {
   const recordView = useMutation(api.shortVideos.recordView);
   const viewRecorded = useRef(false);
+  const [hasFrame, setHasFrame] = useState(false);
   const player = useVideoPlayer(url, (clip) => {
     clip.loop = true;
     clip.muted = true;
@@ -124,9 +160,13 @@ function ClipPlayer({ videoId, url, enabled }: { videoId: Id<"shortVideos">; url
   const { muted } = useEvent(player, "mutedChange", { muted: player.muted });
 
   useEffect(() => {
-    if (enabled) player.play();
-    else player.pause();
-  }, [enabled, player]);
+    if (!enabled) player.pause();
+    else if (status === "readyToPlay") player.play();
+  }, [enabled, player, status]);
+
+  useEffect(() => {
+    if (status === "error") onError();
+  }, [onError, status]);
 
   useEffect(() => {
     if (!isPlaying || viewRecorded.current) return;
@@ -134,10 +174,13 @@ function ClipPlayer({ videoId, url, enabled }: { videoId: Id<"shortVideos">; url
     void recordView({ videoId }).catch(() => { viewRecorded.current = false; });
   }, [isPlaying, recordView, videoId]);
 
-  if (status === "error") return <Text accessibilityRole="alert" style={styles.playbackError}>Could not play this video.</Text>;
+  if (status === "error") return null;
   return (
     <>
-      <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls={false} contentFit="contain" surfaceType="textureView" />
+      {!hasFrame && <Image source={thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="contain" />}
+      <VideoView player={player} style={[StyleSheet.absoluteFill, Platform.OS === "web" && styles.webVideo]}
+        nativeControls={false} contentFit="contain"
+        surfaceType="textureView" onFirstFrameRender={() => setHasFrame(true)} />
       <Pressable accessibilityRole="button" accessibilityLabel={isPlaying ? "Pause video" : "Play video"} style={styles.tapArea}
         onPress={() => { if (isPlaying) player.pause(); else player.play(); }}>
         {!isPlaying && <View style={styles.centerPlay}><Ionicons name="play" size={27} color={COLORS.white} /></View>}
@@ -153,6 +196,7 @@ function ClipPlayer({ videoId, url, enabled }: { videoId: Id<"shortVideos">; url
 const styles = StyleSheet.create({
   card: { flex: 1, minHeight: 0, width: "100%", maxWidth: 540, alignSelf: "center", backgroundColor: COLORS.surface, overflow: "hidden" },
   frame: { flex: 1, minHeight: 0, backgroundColor: "#000", overflow: "hidden", justifyContent: "center" },
+  webVideo: { width: "100%", height: "100%" },
   metadata: { paddingHorizontal: 13, paddingTop: 8, paddingBottom: 6, gap: 5 },
   byline: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
   author: { minWidth: 0, flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 40 },
@@ -171,5 +215,8 @@ const styles = StyleSheet.create({
   tapArea: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
   centerPlay: { width: 54, height: 54, borderRadius: 27, backgroundColor: "#0009", alignItems: "center", justifyContent: "center" },
   sound: { position: "absolute", top: 8, right: 8, width: 44, height: 44, borderRadius: 22, backgroundColor: "#0009", alignItems: "center", justifyContent: "center" },
-  playbackError: { alignSelf: "center", color: COLORS.white, backgroundColor: COLORS.background, padding: 12, borderRadius: 8 },
+  playbackStatus: { ...StyleSheet.absoluteFill, backgroundColor: "#000", alignItems: "center", justifyContent: "center" },
+  playbackMessage: { color: COLORS.white, backgroundColor: "#000b", padding: 12, borderRadius: 8, overflow: "hidden" },
+  retryButton: { marginTop: 8, minHeight: 44, paddingHorizontal: 18, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.primary },
+  retryLabel: { color: COLORS.background, fontWeight: "700" },
 });

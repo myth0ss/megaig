@@ -15,7 +15,7 @@ export default function InitialLayout() {
     if (!isLoaded) return;
 
     const inAuthScreen = segments[0] === "(auth)";
-    if (inAuthScreen && segments[1] === "sso-callback") return;
+    if (inAuthScreen && pathname === "/sso-callback") return;
 
     if (!isSignedIn && !inAuthScreen) {
       const video = videoReturnPath(`${pathname}${comments === "1" ? "?comments=1" : ""}`);
