@@ -1,5 +1,6 @@
 import {
   SHORT_VIDEO_CAPTION_MAX_LENGTH,
+  SHORT_VIDEO_CAPTION_HEADER,
   SHORT_VIDEO_MAX_BYTES,
   SHORT_VIDEO_MAX_MB,
   SHORT_VIDEO_MAX_SECONDS,
@@ -15,7 +16,7 @@ import { readUpload } from "./uploadBody";
 export const shortVideoCorsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "OPTIONS, POST",
-  "Access-Control-Allow-Headers": "Authorization, Content-Type",
+  "Access-Control-Allow-Headers": `Authorization, Content-Type, ${SHORT_VIDEO_CAPTION_HEADER}`,
   "Cache-Control": "no-store",
 };
 
@@ -31,7 +32,16 @@ export const uploadShortVideo = httpAction(async (ctx, request): Promise<Respons
 
   const { searchParams } = new URL(request.url);
   const requestId = searchParams.get("request") ?? "";
-  const caption = (searchParams.get("caption") ?? "").trim();
+  let caption: string;
+  try {
+    const encodedCaption = request.headers.get(SHORT_VIDEO_CAPTION_HEADER) ?? "";
+    if (encodedCaption.length > SHORT_VIDEO_CAPTION_MAX_LENGTH * 9) {
+      return reply(400, { error: "Invalid video request." });
+    }
+    caption = decodeURIComponent(encodedCaption).trim();
+  } catch {
+    return reply(400, { error: "Invalid video request." });
+  }
   const target = searchParams.get("video");
   const version = searchParams.get("revision");
   if (!/^[\da-f-]{36}$/i.test(requestId) || caption.length > SHORT_VIDEO_CAPTION_MAX_LENGTH) {

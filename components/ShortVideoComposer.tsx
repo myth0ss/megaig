@@ -1,5 +1,6 @@
 import {
   SHORT_VIDEO_CAPTION_MAX_LENGTH,
+  SHORT_VIDEO_CAPTION_HEADER,
   SHORT_VIDEO_MAX_BYTES,
   SHORT_VIDEO_MAX_MB,
   SHORT_VIDEO_MAX_SECONDS,
@@ -86,13 +87,16 @@ export default function ShortVideoComposer({ siteUrl, onClose, onPublished, edit
       const token = await getToken({ template: "convex" });
       if (!token) throw new Error("Please sign in again.");
       const url = new URL(SHORT_VIDEO_UPLOAD_PATH, siteUrl);
-      url.searchParams.set("caption", caption.trim());
       url.searchParams.set("request", requestId.current ??= randomUUID());
       if (edit) {
         url.searchParams.set("video", edit._id);
         url.searchParams.set("revision", String(edit.revision));
       }
-      const options = { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": mimeType } };
+      const options = { method: "POST", headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": mimeType,
+        [SHORT_VIDEO_CAPTION_HEADER]: encodeURIComponent(caption.trim()),
+      } };
       const response = onWeb
         ? await fetch(url, { ...options, body: file as Blob, redirect: "error" })
         : await nativeFetch(url, { ...options, body: file as File, redirect: "error" });
