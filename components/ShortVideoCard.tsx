@@ -52,8 +52,9 @@ export default function ShortVideoCard({ video, active, enabled, openComments = 
   return (
     <View style={styles.card}>
       <View style={styles.frame}>
-        <Image source={video.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="contain" />
-        {active && <ClipPlayer key={video.videoUrl} videoId={video._id} url={video.videoUrl} enabled={enabled && !commentsOpen && !shareOpen && !reportOpen && !manageOpen} />}
+        {active ? <ClipPlayer key={video.videoUrl} videoId={video._id} url={video.videoUrl} thumbnailUrl={video.thumbnailUrl}
+          enabled={enabled && !commentsOpen && !shareOpen && !reportOpen && !manageOpen} /> :
+          <Image source={video.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="contain" />}
       </View>
       <View style={styles.metadata}>
         <View style={styles.byline}>
@@ -112,9 +113,12 @@ function VideoAction({ icon, label, count, selected, disabled, onPress }: {
   );
 }
 
-function ClipPlayer({ videoId, url, enabled }: { videoId: Id<"shortVideos">; url: string; enabled: boolean }) {
+function ClipPlayer({ videoId, url, thumbnailUrl, enabled }: {
+  videoId: Id<"shortVideos">; url: string; thumbnailUrl: string | null; enabled: boolean;
+}) {
   const recordView = useMutation(api.shortVideos.recordView);
   const viewRecorded = useRef(false);
+  const [hasFrame, setHasFrame] = useState(false);
   const player = useVideoPlayer(url, (clip) => {
     clip.loop = true;
     clip.muted = true;
@@ -137,7 +141,9 @@ function ClipPlayer({ videoId, url, enabled }: { videoId: Id<"shortVideos">; url
   if (status === "error") return <Text accessibilityRole="alert" style={styles.playbackError}>Could not play this video.</Text>;
   return (
     <>
-      <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls={false} contentFit="contain" surfaceType="textureView" />
+      {!hasFrame && <Image source={thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="contain" />}
+      <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls={false} contentFit="contain"
+        surfaceType="textureView" onFirstFrameRender={() => setHasFrame(true)} />
       <Pressable accessibilityRole="button" accessibilityLabel={isPlaying ? "Pause video" : "Play video"} style={styles.tapArea}
         onPress={() => { if (isPlaying) player.pause(); else player.play(); }}>
         {!isPlaying && <View style={styles.centerPlay}><Ionicons name="play" size={27} color={COLORS.white} /></View>}
