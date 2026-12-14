@@ -9,7 +9,7 @@ import { Image } from "expo-image";
 import { Link } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { ComponentProps, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import ShareContentButton from "./ShareContentButton";
 import ReportContentButton from "./ReportContentButton";
 import ShortVideoComments from "./ShortVideoComments";
@@ -178,7 +178,8 @@ function PlaybackAttempt({ videoId, url, thumbnailUrl, enabled, onError }: {
   return (
     <>
       {!hasFrame && <Image source={thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="contain" />}
-      <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls={false} contentFit="contain"
+      <VideoView player={player} style={[StyleSheet.absoluteFill, Platform.OS === "web" && styles.webVideo]}
+        nativeControls={false} contentFit="contain"
         surfaceType="textureView" onFirstFrameRender={() => setHasFrame(true)} />
       <Pressable accessibilityRole="button" accessibilityLabel={isPlaying ? "Pause video" : "Play video"} style={styles.tapArea}
         onPress={() => { if (isPlaying) player.pause(); else player.play(); }}>
@@ -195,6 +196,7 @@ function PlaybackAttempt({ videoId, url, thumbnailUrl, enabled, onError }: {
 const styles = StyleSheet.create({
   card: { flex: 1, minHeight: 0, width: "100%", maxWidth: 540, alignSelf: "center", backgroundColor: COLORS.surface, overflow: "hidden" },
   frame: { flex: 1, minHeight: 0, backgroundColor: "#000", overflow: "hidden", justifyContent: "center" },
+  webVideo: { width: "100%", height: "100%" },
   metadata: { paddingHorizontal: 13, paddingTop: 8, paddingBottom: 6, gap: 5 },
   byline: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
   author: { minWidth: 0, flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 40 },
