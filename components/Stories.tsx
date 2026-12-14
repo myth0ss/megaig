@@ -2,7 +2,6 @@ import { COLORS } from "@/constants/theme";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
 import { styles } from "@/styles/stories.styles";
-import { useUser } from "@clerk/clerk-expo";
 import { Ionicons } from "@expo/vector-icons";
 import { useConvexAuth, useQuery } from "convex/react";
 import { Image } from "expo-image";
@@ -12,7 +11,6 @@ import StoryComposer from "./StoryComposer";
 import StoryViewer, { ActiveStory } from "./StoryViewer";
 
 export default function StoriesSection() {
-  const { user } = useUser();
   const { isAuthenticated } = useConvexAuth();
   const result = useQuery(api.stories.listActive, isAuthenticated ? {} : "skip");
   const [composing, setComposing] = useState(false);
@@ -55,7 +53,7 @@ export default function StoriesSection() {
     <>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.rail} contentContainerStyle={styles.railContent}>
         <Avatar
-          image={user?.imageUrl}
+          image={result?.viewerAvatar}
           label={mine ? "Add story" : "Your story"}
           accessibilityLabel="Add a story"
           add

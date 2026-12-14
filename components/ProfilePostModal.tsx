@@ -1,6 +1,8 @@
 import { Loader } from "@/components/Loader";
 import PostCarousel from "@/components/PostCarousel";
 import EditCaptionModal from "@/components/EditCaptionModal";
+import ShareContentButton from "@/components/ShareContentButton";
+import ReportContentButton from "@/components/ReportContentButton";
 import { COLORS } from "@/constants/theme";
 import { api } from "@/convex/_generated/api";
 import { Id } from "@/convex/_generated/dataModel";
@@ -95,9 +97,9 @@ export default function ProfilePostModal({ postId, onClose }: Props) {
                 <View style={styles.authorRow}>
                   <Image source={post.author.image} style={styles.avatar} />
                   <Text style={styles.username}>{post.author.username}</Text>
-                  {post.isOwner && <Pressable accessibilityRole="button" accessibilityLabel="Edit caption" onPress={() => setShowEdit(true)} style={{ marginLeft: "auto" }}>
+                  {post.isOwner ? <Pressable accessibilityRole="button" accessibilityLabel="Edit caption" onPress={() => setShowEdit(true)} style={{ marginLeft: "auto" }}>
                     <Ionicons name="pencil-outline" size={21} color={COLORS.white} />
-                  </Pressable>}
+                  </Pressable> : <View style={{ marginLeft: "auto" }}><ReportContentButton target={{ kind: "post", id: postId }} /></View>}
                 </View>
                 <ScrollView style={styles.discussion} contentContainerStyle={styles.discussionContent} keyboardShouldPersistTaps="handled">
                   {!!post.caption && (
@@ -137,6 +139,7 @@ export default function ProfilePostModal({ postId, onClose }: Props) {
                     <Pressable accessibilityRole="button" accessibilityLabel="Write a comment" onPress={() => inputRef.current?.focus()}>
                       <Ionicons name="chatbubble-outline" size={25} color={COLORS.white} />
                     </Pressable>
+                    <ShareContentButton target={{ kind: "post", id: postId }} onOpenChat={onClose} />
                     <View style={{ flex: 1 }} />
                     <Pressable accessibilityRole="button" accessibilityLabel={post.isBookmarked ? "Remove saved post" : "Save post"} disabled={pending} onPress={() => void runAction(() => toggleBookmark({ postId }))}>
                       <Ionicons name={post.isBookmarked ? "bookmark" : "bookmark-outline"} size={25} color={COLORS.white} />

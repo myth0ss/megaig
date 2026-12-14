@@ -28,6 +28,7 @@ export const listActive = query({
 
     return {
       viewerId: viewer._id,
+      viewerAvatar: viewer.image,
       siteUrl: process.env.CONVEX_SITE_URL ?? null,
       stories: cards.filter((story) => story !== null),
     };

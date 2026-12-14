@@ -1,7 +1,8 @@
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import InitialLayout from "@/components/InitialLayout";
+import VideoCallsProvider from "@/components/calls/VideoCallsProvider";
 import ClerkAndConvexProvider from "@/providers/ClerkAndConvexProvider";
-import { SplashScreen } from "expo-router";
+import { SplashScreen, useSegments } from "expo-router";
 import { useFonts } from "expo-font";
 import { useCallback, useEffect } from "react";
 import * as NavigationBar from "expo-navigation-bar";
@@ -26,6 +27,7 @@ const theme = {
 };
 
 export default function RootLayout() {
+  const [section] = useSegments();
   const [fontsLoaded] = useFonts({
     "JetBrainsMono-Medium": require("../assets/fonts/JetBrainsMono-Medium.ttf"),
   });
@@ -44,9 +46,13 @@ export default function RootLayout() {
   return (
     <ClerkAndConvexProvider>
       <SafeAreaProvider>
-        <SafeAreaView style={{ flex: 1, backgroundColor: COLORS.background }} onLayout={onLayoutRootView}>
+        <SafeAreaView
+          edges={section === "(tabs)" ? ["top", "left", "right"] : undefined}
+          style={{ flex: 1, backgroundColor: COLORS.background }}
+          onLayout={onLayoutRootView}
+        >
           <ThemeProvider value={theme}>
-            <InitialLayout />
+            <VideoCallsProvider><InitialLayout /></VideoCallsProvider>
           </ThemeProvider>
         </SafeAreaView>
       </SafeAreaProvider>

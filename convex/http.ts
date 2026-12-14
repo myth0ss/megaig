@@ -4,8 +4,22 @@ import { Webhook } from "svix";
 import { api, internal } from "./_generated/api";
 import { STORY_IMAGE_TYPES, STORY_MAX_BYTES, STORY_UPLOAD_PATH } from "../constants/story-upload";
 import { DIRECT_MEDIA_LIMIT, DIRECT_MEDIA_PATH, directMediaType } from "../constants/messages";
+import { SHORT_VIDEO_UPLOAD_PATH } from "../constants/short-videos";
+import { shortVideoCorsHeaders, uploadShortVideo } from "./shortVideoUpload";
+import { PROFILE_PHOTO_PATH } from "../constants/profile-photo";
+import { profilePhotoPreflight, uploadProfilePhoto } from "./profilePhotoUpload";
 
 const http = httpRouter();
+
+http.route({
+  path: SHORT_VIDEO_UPLOAD_PATH,
+  method: "OPTIONS",
+  handler: httpAction(async () => new Response(null, { status: 204, headers: shortVideoCorsHeaders })),
+});
+
+http.route({ path: SHORT_VIDEO_UPLOAD_PATH, method: "POST", handler: uploadShortVideo });
+http.route({ path: PROFILE_PHOTO_PATH, method: "OPTIONS", handler: profilePhotoPreflight });
+http.route({ path: PROFILE_PHOTO_PATH, method: "POST", handler: uploadProfilePhoto });
 
 // 1- we need to make sure that the webhook event is coming from Clerk
 // 2- if so, we will listen for the "user.created" event

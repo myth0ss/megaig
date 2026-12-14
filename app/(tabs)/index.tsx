@@ -1,7 +1,7 @@
 import { Loader } from "@/components/Loader";
 import Post from "@/components/Post";
 import StoriesSection from "@/components/Stories";
-import { COLORS } from "@/constants/theme";
+import { COLORS, WEB_SIDEBAR_MIN_WIDTH } from "@/constants/theme";
 import { api } from "@/convex/_generated/api";
 import { styles } from "@/styles/feed.styles";
 import { useAuth } from "@clerk/clerk-expo";
@@ -18,10 +18,12 @@ export default function Feed() {
   const { userId, signOut } = useAuth();
   const { isAuthenticated } = useConvexAuth();
   const { width } = useWindowDimensions();
+  const showMobileHeader = Platform.OS !== "web" || width < WEB_SIDEBAR_MIN_WIDTH;
   const showAccountPanel = Platform.OS === "web" && width >= 1200;
   const [followingOnly, setFollowingOnly] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const posts = useQuery(api.posts.getFeedPosts, isAuthenticated ? { followingOnly } : "skip");
+  const activityUnread = useQuery(api.notifications.unreadCount, isAuthenticated && showMobileHeader ? {} : "skip");
   const currentUser = useQuery(
     api.users.getUserByClerkId,
     showAccountPanel && isAuthenticated && userId ? { clerkId: userId } : "skip",
@@ -55,14 +57,35 @@ export default function Feed() {
     }
   };
 
-  return (
+  const header = (
+    <View style={[styles.header, showMobileHeader && styles.headerCompact]}>
+      <Text accessibilityRole="header" style={styles.brand}>MegaIG</Text>
+      <View style={styles.headerActions}>
+        <Link href="/bookmarks" asChild>
+          <Pressable accessibilityLabel="Saved posts" style={styles.iconButton}>
+            <Ionicons name="bookmark-outline" size={23} color={COLORS.white} />
+          </Pressable>
+        </Link>
+        {showMobileHeader && (
+          <Link href="/(tabs)/notifications" asChild>
+            <Pressable accessibilityLabel={activityUnread ? `Activity, ${activityUnread} unread` : "Activity"} style={styles.iconButton}>
+              <Ionicons name="heart-outline" size={27} color={COLORS.white} />
+              {!!activityUnread && <View style={styles.activityDot} />}
+            </Pressable>
+          </Link>
+        )}
+      </View>
+    </View>
+  );
+
+  const list = (
     <FlatList
       ref={feedRef}
       style={styles.page}
       data={posts ?? []}
       renderItem={({ item }) => (
         <View style={[styles.feedRow, showAccountPanel && styles.feedRowWide]}>
-          <View style={styles.feedColumn}><Post post={item} /></View>
+          <View style={styles.feedColumn}><Post post={item} fullWidth={width < 600} /></View>
         </View>
       )}
       keyExtractor={(item) => item._id}
@@ -71,14 +94,7 @@ export default function Feed() {
       ListHeaderComponent={
         <View style={[styles.feedRow, showAccountPanel && styles.feedRowWide]}>
           <View style={styles.feedColumn}>
-            <View style={styles.header}>
-              <Text accessibilityRole="header" style={styles.brand}>MegaIG</Text>
-              <Link href="/(tabs)/bookmarks" asChild>
-                <Pressable accessibilityLabel="Saved posts" style={styles.iconButton}>
-                  <Ionicons name="bookmark-outline" size={23} color={COLORS.white} />
-                </Pressable>
-              </Link>
-            </View>
+            {!showMobileHeader && header}
             <View style={styles.feedFilters}>
               {[false, true].map((following) => (
                 <Pressable
@@ -139,5 +155,12 @@ export default function Feed() {
         </View>
       )}
     />
+  );
+
+  return (
+    <View style={styles.page}>
+      {showMobileHeader && <View style={styles.feedRow}>{header}</View>}
+      {list}
+    </View>
   );
 }

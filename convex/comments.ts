@@ -14,7 +14,7 @@ export const addComment = mutation({
     if (!content || content.length > 1000) throw new ConvexError("Comment must be 1 to 1000 characters.");
 
     const post = await ctx.db.get(args.postId);
-    if (!post) throw new ConvexError("Post not found");
+    if (!post || post.moderationHidden) throw new ConvexError("Post not found");
     const parent = args.parentId ? await ctx.db.get(args.parentId) : null;
     if (args.parentId && (!parent || parent.postId !== args.postId)) {
       throw new ConvexError("Reply target not found.");
@@ -67,6 +67,8 @@ export const getComments = query({
   args: { postId: v.id("posts") },
   handler: async (ctx, args) => {
     const viewer = await getAuthenticatedUser(ctx);
+    const post = await ctx.db.get(args.postId);
+    if (!post || post.moderationHidden) return [];
     const comments = await ctx.db
       .query("comments")
       .withIndex("by_post", (q) => q.eq("postId", args.postId))

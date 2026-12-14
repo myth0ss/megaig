@@ -53,6 +53,11 @@ export const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: COLORS.surface,
   },
+  avatarPlaceholder: { justifyContent: "center", alignItems: "center", backgroundColor: COLORS.surface },
+  avatarBadge: {
+    position: "absolute", right: 0, bottom: 0, width: 28, height: 28, borderRadius: 14,
+    borderWidth: 2, borderColor: COLORS.background, backgroundColor: COLORS.primary, alignItems: "center", justifyContent: "center",
+  },
   statsContainer: {
     flex: 1,
     flexDirection: "row",
@@ -108,16 +113,6 @@ export const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  gridHeading: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    marginTop: 10,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.surfaceLight,
-  },
   postBackdrop: {
     flex: 1,
     justifyContent: "center",
@@ -152,29 +147,11 @@ export const styles = StyleSheet.create({
     maxHeight: 120,
     padding: 14,
   },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
-    justifyContent: "flex-end",
-  },
-  modalContent: {
-    backgroundColor: COLORS.background,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    minHeight: 400,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  modalTitle: {
-    color: COLORS.white,
-    fontSize: 18,
-    fontWeight: "600",
-  },
+  editScroll: { flexGrow: 0, flexShrink: 1 },
+  editFields: { paddingHorizontal: 18, paddingTop: 18 },
+  editFooter: { padding: 18, paddingTop: 0 },
+  editError: { color: COLORS.like, marginBottom: 12 },
+  disabledSave: { opacity: 0.5 },
   inputContainer: {
     marginBottom: 20,
   },
@@ -199,7 +176,6 @@ export const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 8,
     alignItems: "center",
-    marginTop: 20,
   },
   saveButtonText: {
     color: COLORS.background,

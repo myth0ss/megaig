@@ -1,19 +1,24 @@
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { COLORS } from "@/constants/theme";
-import { useUser } from "@clerk/clerk-expo";
+import { COLORS, WEB_SIDEBAR_MIN_WIDTH } from "@/constants/theme";
 import { Image } from "expo-image";
 import { Platform, StyleSheet, useWindowDimensions } from "react-native";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+const BOTTOM_BAR_HEIGHT = 54;
+const BOTTOM_ICON_SIZE = 29;
 
 export default function TabLayout() {
-  const { user } = useUser();
   const { isAuthenticated } = useConvexAuth();
+  const profile = useQuery(api.users.myProfile, isAuthenticated ? {} : "skip");
   const unread = useQuery(api.directMessages.unreadTotal, isAuthenticated ? {} : "skip");
-  const activityUnread = useQuery(api.notifications.unreadCount, isAuthenticated ? {} : "skip");
   const { width } = useWindowDimensions();
-  const sidebar = Platform.OS === "web" && width >= 900;
+  const { bottom } = useSafeAreaInsets();
+  const sidebar = Platform.OS === "web" && width >= WEB_SIDEBAR_MIN_WIDTH;
+  const activityUnread = useQuery(api.notifications.unreadCount, isAuthenticated && sidebar ? {} : "skip");
+  const iconSize = sidebar ? 24 : BOTTOM_ICON_SIZE;
 
   return (
     <Tabs
@@ -22,11 +27,13 @@ export default function TabLayout() {
         tabBarPosition: sidebar ? "left" : "bottom",
         tabBarVariant: sidebar ? "material" : "uikit",
         tabBarLabelPosition: sidebar ? "beside-icon" : "below-icon",
+        tabBarShowLabel: sidebar,
         tabBarActiveTintColor: COLORS.primary,
         tabBarInactiveTintColor: COLORS.grey,
         sceneStyle: { backgroundColor: COLORS.background },
-        tabBarStyle: [styles.bar, sidebar && styles.sidebar],
+        tabBarStyle: [styles.bar, sidebar ? styles.sidebar : { height: BOTTOM_BAR_HEIGHT + bottom }],
         tabBarItemStyle: sidebar ? styles.sidebarItem : undefined,
+        tabBarIconStyle: sidebar ? undefined : styles.bottomIcon,
       }}
     >
       <Tabs.Screen
@@ -34,23 +41,32 @@ export default function TabLayout() {
         options={{
           title: "Home",
           tabBarAccessibilityLabel: "Home",
-          tabBarIcon: ({ size, focused }) => <Ionicons name={focused ? "home" : "home-outline"} size={size} color={focused ? COLORS.primary : COLORS.grey} />,
+          tabBarIcon: ({ focused }) => <Ionicons name={focused ? "home" : "home-outline"} size={iconSize} color={focused ? COLORS.primary : COLORS.grey} />,
         }}
       />
       <Tabs.Screen
         name="search"
         options={{
           title: "Explore",
-          tabBarIcon: ({ focused, size }) => <Ionicons name="search-outline" size={size} color={focused ? COLORS.primary : COLORS.grey} />,
+          tabBarAccessibilityLabel: "Explore",
+          tabBarIcon: ({ focused }) => <Ionicons name="search-outline" size={iconSize} color={focused ? COLORS.primary : COLORS.grey} />,
         }}
       />
-      <Tabs.Screen name="bookmarks" options={{ href: null }} />
+      <Tabs.Screen
+        name="shorts"
+        options={{
+          title: "Videos",
+          tabBarAccessibilityLabel: "Videos",
+          tabBarIcon: ({ focused }) => <Ionicons name={focused ? "play-circle" : "play-circle-outline"} size={iconSize} color={focused ? COLORS.primary : COLORS.grey} />,
+        }}
+      />
       <Tabs.Screen
         name="create"
         options={{
           title: "Create",
-          tabBarIcon: ({ size, focused }) => (
-            <Ionicons name={focused ? "add-circle" : "add-circle-outline"} size={size} color={focused ? COLORS.primary : COLORS.grey} />
+          tabBarAccessibilityLabel: "Create",
+          tabBarIcon: ({ focused }) => (
+            <Ionicons name={focused ? "add-circle" : "add-circle-outline"} size={iconSize} color={focused ? COLORS.primary : COLORS.grey} />
           ),
         }}
       />
@@ -58,17 +74,20 @@ export default function TabLayout() {
         name="notifications"
         options={{
           title: "Activity",
+          tabBarAccessibilityLabel: "Activity",
+          tabBarItemStyle: sidebar ? styles.sidebarItem : styles.hiddenItem,
           tabBarBadge: activityUnread ? (activityUnread > 99 ? "99+" : activityUnread) : undefined,
-          tabBarIcon: ({ size, focused }) => <Ionicons name={focused ? "heart" : "heart-outline"} size={size} color={focused ? COLORS.primary : COLORS.grey} />,
+          tabBarIcon: ({ focused }) => <Ionicons name={focused ? "heart" : "heart-outline"} size={iconSize} color={focused ? COLORS.primary : COLORS.grey} />,
         }}
       />
       <Tabs.Screen
         name="messages"
         options={{
           title: "Messages",
+          tabBarAccessibilityLabel: "Messages",
           tabBarBadge: unread ? (unread > 99 ? "99+" : unread) : undefined,
-          tabBarIcon: ({ size, focused }) => (
-            <Ionicons name={focused ? "chatbubble" : "chatbubble-outline"} size={size} color={focused ? COLORS.primary : COLORS.grey} />
+          tabBarIcon: ({ focused }) => (
+            <Ionicons name={focused ? "chatbubble" : "chatbubble-outline"} size={iconSize} color={focused ? COLORS.primary : COLORS.grey} />
           ),
         }}
       />
@@ -76,10 +95,11 @@ export default function TabLayout() {
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ focused, size }) => user?.imageUrl ? (
-            <Image source={user.imageUrl} style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 1, borderColor: focused ? COLORS.primary : COLORS.grey }} />
+          tabBarAccessibilityLabel: "Profile",
+          tabBarIcon: ({ focused }) => profile?.image ? (
+            <Image source={profile.image} style={{ width: iconSize, height: iconSize, borderRadius: iconSize / 2, borderWidth: 1, borderColor: focused ? COLORS.primary : COLORS.grey }} />
           ) : (
-            <Ionicons name="person-circle" size={size} color={focused ? COLORS.primary : COLORS.grey} />
+            <Ionicons name="person-circle" size={iconSize} color={focused ? COLORS.primary : COLORS.grey} />
           ),
         }}
       />
@@ -101,5 +121,11 @@ const styles = StyleSheet.create({
   },
   sidebarItem: {
     minHeight: 50,
+  },
+  bottomIcon: {
+    marginVertical: "auto",
+  },
+  hiddenItem: {
+    display: "none",
   },
 });

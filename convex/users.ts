@@ -1,5 +1,5 @@
 import { Id } from "./_generated/dataModel";
-import { mutation, MutationCtx, query, QueryCtx } from "./_generated/server";
+import { internalMutation, mutation, MutationCtx, query, QueryCtx } from "./_generated/server";
 import { v } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 
@@ -60,6 +60,27 @@ export const updateProfile = mutation({
       fullname: args.fullname,
       bio: args.bio,
     });
+  },
+});
+
+export const myProfile = query({
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
+    const user = await ctx.db.query("users").withIndex("by_clerk_id", (q) => q.eq("clerkId", identity.subject)).first();
+    return user && { ...user, siteUrl: process.env.CONVEX_SITE_URL ?? null };
+  },
+});
+
+export const setProfilePhoto = internalMutation({
+  args: { storageId: v.id("_storage") },
+  handler: async (ctx, { storageId }) => {
+    const user = await getAuthenticatedUser(ctx);
+    const image = await ctx.storage.getUrl(storageId);
+    if (!image) throw new Error("Profile photo unavailable");
+    await ctx.db.patch(user._id, { image, avatarStorageId: storageId });
+    if (user.avatarStorageId && user.avatarStorageId !== storageId) await ctx.storage.delete(user.avatarStorageId);
   },
 });
 

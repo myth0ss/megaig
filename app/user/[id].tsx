@@ -1,4 +1,4 @@
-import PostGrid from "@/components/PostGrid";
+import ProfileMediaSections from "@/components/ProfileMediaSections";
 import ProfilePostModal from "@/components/ProfilePostModal";
 import ProfileStats from "@/components/ProfileStats";
 import { Loader } from "@/components/Loader";
@@ -78,16 +78,7 @@ export default function UserProfileScreen() {
           </View>
         </View>
 
-        <View style={styles.gridHeading}>
-          <Ionicons name="grid-outline" size={21} color={COLORS.primary} />
-          <Text style={styles.name}>Posts</Text>
-        </View>
-        {posts.length === 0 ? (
-          <View style={styles.noPostsContainer}>
-            <Ionicons name="images-outline" size={48} color={COLORS.grey} />
-            <Text style={styles.noPostsText}>No posts yet</Text>
-          </View>
-        ) : <PostGrid posts={posts} onOpenPost={setSelectedPostId} />}
+        <ProfileMediaSections key={profile._id} userId={profile._id} posts={posts} onOpenPost={setSelectedPostId} />
       </ScrollView>
       {selectedPostId && <ProfilePostModal postId={selectedPostId} onClose={() => setSelectedPostId(null)} />}
     </View>

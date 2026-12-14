@@ -8,3 +8,5 @@ export const COLORS = {
   white: "#FBF9FF",
   grey: "#A9A4B8",
 } as const;
+
+export const WEB_SIDEBAR_MIN_WIDTH = 900;
