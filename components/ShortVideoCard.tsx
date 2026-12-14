@@ -16,6 +16,7 @@ import ShortVideoComments from "./ShortVideoComments";
 import ShortVideoManageButton from "./ShortVideoManageButton";
 
 export type ShortVideo = NonNullable<FunctionReturnType<typeof api.shortVideos.get>>;
+const PLAYBACK_RETRY_DELAYS_MS = [2_000, 5_000, 10_000];
 
 export default function ShortVideoCard({ video, active, enabled, openComments = false }: {
   video: ShortVideo;
@@ -116,6 +117,37 @@ function VideoAction({ icon, label, count, selected, disabled, onPress }: {
 function ClipPlayer({ videoId, url, thumbnailUrl, enabled }: {
   videoId: Id<"shortVideos">; url: string; thumbnailUrl: string | null; enabled: boolean;
 }) {
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!failed || !enabled || attempt >= PLAYBACK_RETRY_DELAYS_MS.length) return;
+    const timer = setTimeout(() => {
+      setAttempt((current) => current + 1);
+      setFailed(false);
+    }, PLAYBACK_RETRY_DELAYS_MS[attempt]);
+    return () => clearTimeout(timer);
+  }, [attempt, enabled, failed]);
+
+  if (failed) return (
+    <View style={styles.playbackStatus}>
+      <Image source={thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="contain" />
+      <Text style={styles.playbackMessage}>{attempt < PLAYBACK_RETRY_DELAYS_MS.length ? "Preparing video…" : "Could not play this video."}</Text>
+      {attempt >= PLAYBACK_RETRY_DELAYS_MS.length && <Pressable accessibilityRole="button" accessibilityLabel="Retry video"
+        style={styles.retryButton} onPress={() => { setAttempt((current) => current + 1); setFailed(false); }}>
+        <Text style={styles.retryLabel}>Retry</Text>
+      </Pressable>}
+    </View>
+  );
+
+  const source = attempt === 0 ? url : `${url}${url.includes("?") ? "&" : "?"}retry=${attempt}`;
+  return <PlaybackAttempt key={attempt} videoId={videoId} url={source} thumbnailUrl={thumbnailUrl} enabled={enabled}
+    onError={() => setFailed(true)} />;
+}
+
+function PlaybackAttempt({ videoId, url, thumbnailUrl, enabled, onError }: {
+  videoId: Id<"shortVideos">; url: string; thumbnailUrl: string | null; enabled: boolean; onError: () => void;
+}) {
   const recordView = useMutation(api.shortVideos.recordView);
   const viewRecorded = useRef(false);
   const [hasFrame, setHasFrame] = useState(false);
@@ -128,9 +160,13 @@ function ClipPlayer({ videoId, url, thumbnailUrl, enabled }: {
   const { muted } = useEvent(player, "mutedChange", { muted: player.muted });
 
   useEffect(() => {
-    if (enabled) player.play();
-    else player.pause();
-  }, [enabled, player]);
+    if (!enabled) player.pause();
+    else if (status === "readyToPlay") player.play();
+  }, [enabled, player, status]);
+
+  useEffect(() => {
+    if (status === "error") onError();
+  }, [onError, status]);
 
   useEffect(() => {
     if (!isPlaying || viewRecorded.current) return;
@@ -138,7 +174,7 @@ function ClipPlayer({ videoId, url, thumbnailUrl, enabled }: {
     void recordView({ videoId }).catch(() => { viewRecorded.current = false; });
   }, [isPlaying, recordView, videoId]);
 
-  if (status === "error") return <Text accessibilityRole="alert" style={styles.playbackError}>Could not play this video.</Text>;
+  if (status === "error") return null;
   return (
     <>
       {!hasFrame && <Image source={thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="contain" />}
@@ -177,5 +213,8 @@ const styles = StyleSheet.create({
   tapArea: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
   centerPlay: { width: 54, height: 54, borderRadius: 27, backgroundColor: "#0009", alignItems: "center", justifyContent: "center" },
   sound: { position: "absolute", top: 8, right: 8, width: 44, height: 44, borderRadius: 22, backgroundColor: "#0009", alignItems: "center", justifyContent: "center" },
-  playbackError: { alignSelf: "center", color: COLORS.white, backgroundColor: COLORS.background, padding: 12, borderRadius: 8 },
+  playbackStatus: { ...StyleSheet.absoluteFill, backgroundColor: "#000", alignItems: "center", justifyContent: "center" },
+  playbackMessage: { color: COLORS.white, backgroundColor: "#000b", padding: 12, borderRadius: 8, overflow: "hidden" },
+  retryButton: { marginTop: 8, minHeight: 44, paddingHorizontal: 18, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: COLORS.primary },
+  retryLabel: { color: COLORS.background, fontWeight: "700" },
 });
